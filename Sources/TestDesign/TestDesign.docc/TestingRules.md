@@ -1,0 +1,91 @@
+# Testing decision rules
+
+Turn a policy into a decision table and test its outcomes at the boundaries where they change.
+
+## Choose conditions and representative values
+
+Suppose members always get free shipping. Nonmembers pay 500 yen on orders below 3,000 yen and get free shipping on larger orders, including those of exactly 3,000 yen. Two conditions determine the fee. A subtotal of 2,999 yen tests the last value below the threshold, and 3,000 yen tests the first value that qualifies.
+
+| Member | Subtotal of at least 3,000 yen | Expected shipping fee |
+| --- | --- | --- |
+| Yes | Either | 0 yen |
+| No | Yes | 0 yen |
+| No | No | 500 yen |
+
+## Generate cases from the columns
+
+Give each ``Column`` a name and representative values. Write each ``Rule`` in the same order as the columns, and use its action to specify the expected fee.
+
+```swift
+import TestDesign
+import Testing
+
+private struct Order: Hashable, Sendable {
+    let isMember: Bool
+    let subtotal: Int
+
+    var shippingFee: Int {
+        isMember || subtotal >= 3_000 ? 0 : 500
+    }
+}
+
+@Test
+func shippingFeesCoverBothSidesOfTheThreshold() throws {
+    try verifyRules(
+        Column("Member", values: [true, false]),
+        Column("Subtotal of at least 3,000 yen", yes: 3_000, no: 2_999)
+    ) {
+        Rule(true, .any, action: 0)
+        Rule(false, true, action: 0)
+        Otherwise(500)
+    } perform: { isMember, subtotal in
+        Order(isMember: isMember, subtotal: subtotal).shippingFee
+    } expect: { actual, expected in
+        #expect(actual == expected)
+    }
+}
+```
+
+In the first rule, `.any` matches both subtotals for members. In the second rule, `true` in the subtotal column selects the value passed to `yes:`, so `perform:` receives the integer `3_000`. ``Otherwise`` supplies the fee for the remaining combination.
+
+``verifyRules(_:rules:perform:expect:)`` runs all four combinations. For each one, it passes the result of `perform:` and the expected outcome to `expect:`. To check side effects such as a mock's call count, create a fresh subject and mock inside `perform:` and return the observations together.
+
+## Classify existing inputs
+
+If you already have orders, create a ``DecisionTable`` and use a ``Condition`` for each property or predicate that determines the fee. This test uses the same rules to check four orders in the order supplied.
+
+```swift
+@Test
+func eachOrderReceivesTheFeeForItsMatchingRule() throws {
+    let table = DecisionTable<Order, Int>(
+        Condition("Member", \Order.isMember),
+        Condition("Subtotal of at least 3,000 yen", isSatisfiedBy: { $0.subtotal >= 3_000 })
+    ) {
+        Rule(true, .any, action: 0)
+        Rule(false, true, action: 0)
+        Otherwise(500)
+    }
+
+    let orders = [
+        Order(isMember: false, subtotal: 100),
+        Order(isMember: false, subtotal: 2_999),
+        Order(isMember: false, subtotal: 3_000),
+        Order(isMember: true, subtotal: 2_999)
+    ]
+    try verifyRules(table, inputs: orders) { order, expected in
+        #expect(order.shippingFee == expected)
+    }
+}
+```
+
+``verifyRules(_:inputs:expect:)`` passes each order and its expected fee to the assertion. Provide at least one input for each rule that supplies an outcome for a feasible combination. One member order covers the first rule. The two distinct nonmember orders below the threshold both exercise the fallback. Duplicate inputs and inputs that match an infeasible rule cause validation to fail before the first assertion.
+
+## Diagnose gaps and overlaps
+
+`verifyRules` validates the table before running any cases. To check the rules before you have test inputs, call ``DecisionTable/validate()`` directly.
+
+- Omit `Otherwise` when the policy has no default outcome. If a combination is missing a rule, ``TestDesignError`` identifies the condition values. If several explicit rules match, the error identifies the overlapping rules.
+- Document an impossible combination with `infeasibleBecause:` and explain what prevents it. When generating cases from columns, the verifier skips that combination.
+- For a possible combination whose outcome is still open, use `unresolvedBecause:` and supply the question that needs an answer. Validation throws an error containing that question.
+
+For asynchronous operations or assertions, call `try await verifyRules`. Each assertion finishes before the next case starts. A failed `#expect` records an issue and execution continues. If `perform:` or `expect:` throws, verification stops and the error propagates to the caller.
