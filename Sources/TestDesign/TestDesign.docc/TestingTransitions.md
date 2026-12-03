@@ -2,60 +2,74 @@
 
 Apply events to the same instance and check its state or return value immediately after each operation.
 
-## Choose a starting state and a sequence of events
+## Trace a playlist vote from nomination to selection
 
-A copier ignores the copy button while powered off and starts copying when idle. After a user stops a job, the copier should accept another one. The following sequence exercises all three behaviors.
+Listeners nominate two different tracks for the next spot on a shared playlist. Voting opens when the second track joins the ballot. Each listener can vote once, and the first track to receive three votes wins. Jo tries to vote before the ballot opens, then tries again after the second nomination.
 
-| Starting state | Event | Expected state |
+| Starting state | Event | What to check |
 | --- | --- | --- |
-| Off | Press Copy | Off |
-| Off | Turn power on | Idle |
-| Idle | Press Copy | Copying |
-| Copying | Press Stop | Idle |
-| Idle | Press Copy | Copying |
+| Nominating | Nominate Drift | Still nominating |
+| Nominating | Jo votes for Drift | Drift has zero votes |
+| Nominating | Nominate Beacon | Voting opens |
+| Voting | Jo votes for Drift | Drift has one vote |
+| Voting | Ali votes for Drift | Voting stays open |
+| Voting | Bo votes for Drift | Drift is selected |
 
-Represent each row as an ``Event`` and pass the events to ``verifyTransitions(_:)`` in order. This example uses a copier with three states.
+Use one ``Event`` for each row. The early vote and Jo’s later vote use the same listener and track, so the pair checks that an early attempt neither counts nor uses up a ballot.
 
 ```swift
 import TestDesign
 import Testing
 
 @Test
-func copierRequiresPowerAndCanRestartAfterStopping() throws {
-    var copier = Copier()
-    try #require(copier.state == .off)
+func aTrackNeedsThreeVotesAfterNominationsClose() throws {
+    var poll = PlaylistPoll()
+    try #require(poll.state == .nominating)
 
     try verifyTransitions {
-        Event { copier.handle(.pressCopy) } expect: { try #require(copier.state == .off) }
-        Event { copier.handle(.powerOn) } expect: { try #require(copier.state == .idle) }
-        Event { copier.handle(.pressCopy) } expect: { try #require(copier.state == .copying) }
-        Event { copier.handle(.pressStop) } expect: { try #require(copier.state == .idle) }
-        Event { copier.handle(.pressCopy) } expect: { try #require(copier.state == .copying) }
+        Event { poll.nominate("Drift") } expect: { try #require(poll.state == .nominating) }
+        Event { poll.vote(for: "Drift", by: "Jo") } expect: { try #require(poll.votes(for: "Drift") == 0) }
+        Event { poll.nominate("Beacon") } expect: { try #require(poll.state == .voting) }
+        Event { poll.vote(for: "Drift", by: "Jo") } expect: { try #require(poll.votes(for: "Drift") == 1) }
+        Event { poll.vote(for: "Drift", by: "Ali") } expect: { try #require(poll.state == .voting) }
+        Event { poll.vote(for: "Drift", by: "Bo") } expect: { try #require(poll.state == .selected("Drift")) }
     }
 }
 
-private struct Copier {
-    private(set) var state = State.off
+private struct PlaylistPoll {
+    enum State: Equatable {
+        case nominating, voting, selected(String)
+    }
 
-    mutating func handle(_ event: Event) {
-        switch (state, event) {
-        case (.off, .powerOn): state = .idle
-        case (.idle, .pressCopy): state = .copying
-        case (.copying, .pressStop): state = .idle
-        default: break
+    private(set) var state = State.nominating
+    private var nominees: Set<String> = []
+    private var ballots: [String: String] = [:]
+
+    mutating func nominate(_ track: String) {
+        guard state == .nominating else { return }
+        nominees.insert(track)
+        if nominees.count == 2 {
+            state = .voting
+        }
+    }
+
+    func votes(for track: String) -> Int {
+        ballots.values.count { $0 == track }
+    }
+
+    mutating func vote(for track: String, by listener: String) {
+        guard state == .voting, nominees.contains(track), ballots[listener] == nil else { return }
+        ballots[listener] = track
+        if votes(for: track) == 3 {
+            state = .selected(track)
         }
     }
 }
-
-extension Copier {
-    enum State { case off, idle, copying }
-    enum Event { case powerOn, pressCopy, pressStop }
-}
 ```
 
-Each sequence contains at least one event. For each event, `verifyTransitions` runs the operation and then its assertions before moving to the next event. If an operation returns a value, `expect:` can take that value as its argument. An event that keeps the copier in its current state can also check whether the copier issued a notification or reported an error.
+Pass at least one event to ``verifyTransitions(_:)``. It runs each operation and its assertions before starting the next event. When the operation returns a value, the `expect:` closure can accept that value as its argument.
 
-Here the expected state of one row is the starting state of the next. A failed `try #require` throws and stops the sequence at the first unexpected state. Use `#expect` when you want to record an issue and continue with the remaining events. Any error thrown by an operation or assertion propagates to the caller.
+Use `try #require` when the next step depends on the current observation. It throws on failure, so a premature selection stops this sequence at the vote that caused it. Use `#expect` when later checks can still run. Any error thrown by the operation or its assertions propagates to the caller.
 
 ## Await an operation or assertion
 

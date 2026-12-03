@@ -47,36 +47,36 @@ private func checkDecisionTableColumnTypes() {
 }
 
 private func checkVerificationArgumentTypes() throws {
-    let adult = Column("Age 18 or older", yes: 18, no: 17)
+    let heavyParcel = Column("Parcel weighs at least 750 g", yes: 750, no: 749)
     let region = Column("Region", values: Region.allCases)
-    let perform: (Int, Region) -> Int = { age, _ in age }
+    let perform: (Int, Region) -> Int = { grams, _ in grams }
     let expect: (Int, Int) -> Void = { _, _ in }
 
-    try verifyRules(adult, region, rules: { Rule(true, .local, action: 100) }, perform: perform, expect: expect)
+    try verifyRules(heavyParcel, region, rules: { Rule(true, .local, action: 100) }, perform: perform, expect: expect)
 
-    try verifyRules(adult, region, rules: { Rule(true, .any, action: 100) }, perform: perform, expect: expect)
-    try verifyRules(adult, region, rules: { Rule(.any, .value(.local), action: 100) }, perform: perform, expect: expect)
-    try verifyRules(adult, region, rules: { Rule(matching: .any, .any, action: 100) }, perform: perform, expect: expect)
+    try verifyRules(heavyParcel, region, rules: { Rule(true, .any, action: 100) }, perform: perform, expect: expect)
+    try verifyRules(heavyParcel, region, rules: { Rule(.any, .value(.local), action: 100) }, perform: perform, expect: expect)
+    try verifyRules(heavyParcel, region, rules: { Rule(matching: .any, .any, action: 100) }, perform: perform, expect: expect)
 
     let threeColumns: Rule<Int, Bool, Region, Bool> = Rule(.any, .value(.local), .any, action: 100)
-    try verifyRules(adult, region, rules: { threeColumns }, perform: perform, expect: expect) // expected-error {{pack expansion requires that}}
-    try verifyRules(adult, region, rules: { Rule(.any, .value(false), action: 100) }, perform: perform, expect: expect) // expected-error {{cannot convert value of type 'Bool' to expected argument type 'Region'}}
+    try verifyRules(heavyParcel, region, rules: { threeColumns }, perform: perform, expect: expect) // expected-error {{pack expansion requires that}}
+    try verifyRules(heavyParcel, region, rules: { Rule(.any, .value(false), action: 100) }, perform: perform, expect: expect) // expected-error {{cannot convert value of type 'Bool' to expected argument type 'Region'}}
 
     // expected-error@+2 {{type 'DecisionMatch<Bool>' has no member 'local'}}
     // expected-error@+1 {{generic enum 'DecisionMatch' requires the types 'Region' and 'Bool' be equivalent}}
-    try verifyRules(adult, region, rules: { Rule(.local, true, action: 100) }, perform: perform, expect: expect)
-    try verifyRules(adult, region) {
-        for isAdult in [true, false] {
-            let oneColumn = Rule(isAdult, action: 100)
+    try verifyRules(heavyParcel, region, rules: { Rule(.local, true, action: 100) }, perform: perform, expect: expect)
+    try verifyRules(heavyParcel, region) {
+        for isHeavy in [true, false] {
+            let oneColumn = Rule(isHeavy, action: 100)
             oneColumn // expected-error {{pack expansion requires that 'Bool' and 'Bool, Region' have the same shape}}
         }
-    } perform: { age, _ in age } expect: { (_: Int, _: Int) in }
+    } perform: { grams, _ in grams } expect: { (_: Int, _: Int) in }
 
-    try verifyRules(adult, region) {
+    try verifyRules(heavyParcel, region) {
         Otherwise(0)
-    } perform: { age, _ in
-        let _: Bool = age // expected-error {{type 'Int' cannot be used as a boolean}}
-        return age
+    } perform: { grams, _ in
+        let _: Bool = grams // expected-error {{type 'Int' cannot be used as a boolean}}
+        return grams
     } expect: { (_: Int, _: Int) in }
 }
 

@@ -204,12 +204,12 @@ struct RuleTableTests {
     @Test
     func skipsInfeasibleCombinationsAndAppliesTheFallbackToTheRest() throws {
         var inputs: [(Bool, Bool)] = []
-        try verifyRules(Column("Under age 8", values: [true, false]), Column("Age 18 or older", values: [true, false])) {
+        try verifyRules(Column("Wider than tall", values: [true, false]), Column("Taller than wide", values: [true, false])) {
             Otherwise(false)
-            Rule(true, true, infeasibleBecause: "The two age ranges do not overlap.")
-        } perform: { child, adult in
-            inputs.append((child, adult))
-            return child && adult
+            Rule(true, true, infeasibleBecause: "Width and height cannot each exceed the other.")
+        } perform: { isWide, isTall in
+            inputs.append((isWide, isTall))
+            return isWide && isTall
         } expect: { actual, expected in
             #expect(actual == expected)
         }

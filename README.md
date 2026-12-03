@@ -20,38 +20,40 @@ Then add the `TestDesign` product to your test target's dependencies.
 
 ## Test a shipping policy
 
-Suppose shipping costs 500 yen unless the customer is a member or the order subtotal is at least 3,000 yen. This test checks four orders by pairing each membership status with subtotals just below and exactly at the threshold.
+Suppose shipping costs $5. Members get free shipping on every order, and nonmembers get free shipping on orders of $30 or more. The test checks both membership statuses at $29.99 and $30, using integer cents in the Swift code.
 
 ```swift
 import TestDesign
 import Testing
 
-private func shippingFee(isMember: Bool, subtotal: Int) -> Int {
-    isMember || subtotal >= 3_000 ? 0 : 500
+private func shippingFeeInCents(isMember: Bool, subtotalInCents: Int) -> Int {
+    isMember || subtotalInCents >= 3_000 ? 0 : 500
 }
 
 @Test
 func membersAndOrdersAtOrAboveTheThresholdShipFree() throws {
     try verifyRules(
         Column("Member", values: [true, false]),
-        Column("Subtotal of at least 3,000 yen", yes: 3_000, no: 2_999)
+        Column("Subtotal of at least $30", yes: 3_000, no: 2_999)
     ) {
         Rule(true, .any, action: 0)
         Rule(false, true, action: 0)
         Otherwise(500)
-    } perform: { isMember, subtotal in
-        shippingFee(isMember: isMember, subtotal: subtotal)
+    } perform: { isMember, subtotalInCents in
+        shippingFeeInCents(isMember: isMember, subtotalInCents: subtotalInCents)
     } expect: { actual, expected in
         #expect(actual == expected)
     }
 }
 ```
 
-The first row gives members free shipping at either subtotal. The second gives nonmembers free shipping at the threshold. The remaining order gets the 500-yen fee. If two explicit rules match the same order, the table reports the overlap before the first assertion. [Testing decision rules](Sources/TestDesign/TestDesign.docc/TestingRules.md)
+The first row gives members free shipping at either subtotal. The second gives nonmembers free shipping at the threshold. A nonmember with a $29.99 subtotal pays $5 for shipping. If two explicit rules match the same order, the table reports the overlap before the first assertion. [Testing decision rules](Sources/TestDesign/TestDesign.docc/TestingRules.md)
+
+For more examples, see how a table selects which telescope images to archive or caps the length of an audio preview. [Telescope image tests](Tests/TestDesignTests/DecisionTable/ObservatoryArchiveTests.swift) · [Audio preview tests](Tests/TestDesignTests/DecisionTable/AudioPreviewTests.swift)
 
 ## Test a sequence of operations
 
-With `verifyTransitions`, each `Event` pairs an operation with an assertion about its result or the state it leaves behind. For example, a copier should ignore the copy button while powered off, start copying once powered on, and accept another job after you stop it. The guide walks through that sequence and shows how to await operations with `AsyncEvent`. [Testing state transitions](Sources/TestDesign/TestDesign.docc/TestingTransitions.md)
+With `verifyTransitions`, each `Event` pairs an operation with an assertion about its result or the state it leaves behind. The guide follows a group choosing the next song for a playlist. Voting opens after two different tracks are nominated, and a track wins when three different listeners vote for it. [Testing state transitions](Sources/TestDesign/TestDesign.docc/TestingTransitions.md)
 
 ## Run the tests
 

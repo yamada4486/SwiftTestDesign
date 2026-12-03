@@ -4,17 +4,17 @@ Turn a policy into a decision table and test its outcomes at the boundaries wher
 
 ## Choose conditions and representative values
 
-Suppose members always get free shipping. Nonmembers pay 500 yen on orders below 3,000 yen and get free shipping on larger orders, including those of exactly 3,000 yen. Two conditions determine the fee. A subtotal of 2,999 yen tests the last value below the threshold, and 3,000 yen tests the first value that qualifies.
+Suppose members always get free shipping. Nonmembers pay $5 on orders below $30 and get free shipping on orders of $30 or more. Use $29.99 and $30 as representative subtotals to check the last cent below the threshold and the first subtotal that qualifies.
 
-| Member | Subtotal of at least 3,000 yen | Expected shipping fee |
+| Member | Subtotal of at least $30 | Expected shipping fee |
 | --- | --- | --- |
-| Yes | Either | 0 yen |
-| No | Yes | 0 yen |
-| No | No | 500 yen |
+| Yes | Either | $0 |
+| No | Yes | $0 |
+| No | No | $5 |
 
 ## Generate cases from the columns
 
-Give each ``Column`` a name and representative values. Write each ``Rule`` in the same order as the columns, and use its action to specify the expected fee.
+Give each ``Column`` a name and representative values. Write each ``Rule`` in the same order as the columns, and use its action to specify the expected fee. The Swift examples express both subtotals and fees in cents.
 
 ```swift
 import TestDesign
@@ -22,10 +22,10 @@ import Testing
 
 private struct Order: Hashable, Sendable {
     let isMember: Bool
-    let subtotal: Int
+    let subtotalInCents: Int
 
-    var shippingFee: Int {
-        isMember || subtotal >= 3_000 ? 0 : 500
+    var shippingFeeInCents: Int {
+        isMember || subtotalInCents >= 3_000 ? 0 : 500
     }
 }
 
@@ -33,20 +33,20 @@ private struct Order: Hashable, Sendable {
 func shippingFeesCoverBothSidesOfTheThreshold() throws {
     try verifyRules(
         Column("Member", values: [true, false]),
-        Column("Subtotal of at least 3,000 yen", yes: 3_000, no: 2_999)
+        Column("Subtotal of at least $30", yes: 3_000, no: 2_999)
     ) {
         Rule(true, .any, action: 0)
         Rule(false, true, action: 0)
         Otherwise(500)
-    } perform: { isMember, subtotal in
-        Order(isMember: isMember, subtotal: subtotal).shippingFee
+    } perform: { isMember, subtotalInCents in
+        Order(isMember: isMember, subtotalInCents: subtotalInCents).shippingFeeInCents
     } expect: { actual, expected in
         #expect(actual == expected)
     }
 }
 ```
 
-In the first rule, `.any` matches both subtotals for members. In the second rule, `true` in the subtotal column selects the value passed to `yes:`, so `perform:` receives the integer `3_000`. ``Otherwise`` supplies the fee for the remaining combination.
+In the first rule, `.any` matches both subtotals for members. In the second rule, `true` in the subtotal column selects the value passed to `yes:`, so `perform:` receives `3_000` cents. ``Otherwise`` supplies the fee for the remaining combination.
 
 ``verifyRules(_:rules:perform:expect:)`` runs all four combinations. For each one, it passes the result of `perform:` and the expected outcome to `expect:`. To check side effects such as a mock's call count, create a fresh subject and mock inside `perform:` and return the observations together.
 
@@ -59,7 +59,7 @@ If you already have orders, create a ``DecisionTable`` and use a ``Condition`` f
 func eachOrderReceivesTheFeeForItsMatchingRule() throws {
     let table = DecisionTable<Order, Int>(
         Condition("Member", \Order.isMember),
-        Condition("Subtotal of at least 3,000 yen", isSatisfiedBy: { $0.subtotal >= 3_000 })
+        Condition("Subtotal of at least $30", isSatisfiedBy: { $0.subtotalInCents >= 3_000 })
     ) {
         Rule(true, .any, action: 0)
         Rule(false, true, action: 0)
@@ -67,13 +67,13 @@ func eachOrderReceivesTheFeeForItsMatchingRule() throws {
     }
 
     let orders = [
-        Order(isMember: false, subtotal: 100),
-        Order(isMember: false, subtotal: 2_999),
-        Order(isMember: false, subtotal: 3_000),
-        Order(isMember: true, subtotal: 2_999)
+        Order(isMember: false, subtotalInCents: 100),
+        Order(isMember: false, subtotalInCents: 2_999),
+        Order(isMember: false, subtotalInCents: 3_000),
+        Order(isMember: true, subtotalInCents: 2_999)
     ]
     try verifyRules(table, inputs: orders) { order, expected in
-        #expect(order.shippingFee == expected)
+        #expect(order.shippingFeeInCents == expected)
     }
 }
 ```
