@@ -1,6 +1,6 @@
 # SwiftTestDesign
 
-SwiftTestDesign helps you write decision-table and state-transition tests in Swift Testing. Use a decision table to check that business rules cover every combination of conditions. Use an event sequence when the result of an operation depends on what happened before it.
+SwiftTestDesign helps you apply QA techniques such as decision table testing and state transition testing when you write tests with Swift Testing. It checks decision tables for missing or overlapping rules before running the cases. For state transition tests, it requires each event to pair an operation with an expectation and runs that expectation before the next event.
 
 ## Installation
 
