@@ -12,7 +12,6 @@ struct DecisionTableCoverageTests {
     private static let negative = DecisionCondition<Int, Bool>("Negative", isSatisfiedBy: { $0 < 0 })
     private static let even = DecisionCondition<Int, Bool>("Even", isSatisfiedBy: { $0.isMultiple(of: 2) })
 
-    @available(anyAppleOS 26, *)
     @Test
     @MainActor
     func inputsMatchingTheSameRuleAreAllVerifiedInOrder() async throws {
@@ -37,7 +36,6 @@ struct DecisionTableCoverageTests {
         ], by: ==))
     }
 
-    @available(anyAppleOS 26, *)
     @Test
     func detectsCombinationsMissingBothARuleAndAnInput() {
         let table = DecisionTable(
@@ -79,7 +77,6 @@ struct DecisionTableCoverageTests {
         }
     }
 
-    @available(anyAppleOS 26, *)
     @Test
     func rejectsForeignAndRepeatedConditionsRegardlessOfTheirNames() {
         let other = DecisionCondition<Int, Bool>("Even", isSatisfiedBy: { $0.isMultiple(of: 2) })

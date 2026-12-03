@@ -4,7 +4,7 @@ SwiftTestDesign helps you apply QA techniques such as decision table testing and
 
 ## Installation
 
-The package requires Swift 6.4 or later. On `main`, the minimum deployment targets are iOS 26 and macOS 26. The `0.1.0` release supports iOS 17 and macOS 14, with fixed-width decision rules available from OS 26.
+The package requires Swift 6.4 or later. On `main`, the minimum deployment target is version 26 for iOS, macOS, Mac Catalyst, watchOS, tvOS, and visionOS. The `0.1.0` release supports iOS 17 and macOS 14, with fixed-width decision rules available from OS 26.
 
 Add the package to the dependencies in your `Package.swift` manifest.
 

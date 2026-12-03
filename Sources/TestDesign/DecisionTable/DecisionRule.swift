@@ -40,7 +40,6 @@ struct RuleSpecification<Outcome: Sendable>: Sendable {
 
 /// A decision rule with exactly one entry per condition in its table.
 /// The action can describe several simultaneous return values, side effects, or state changes.
-@available(anyAppleOS 26, *)
 public struct DecisionRule<let count: Int, Input: Sendable, Outcome: Sendable>: Sendable {
     let specification: RuleSpecification<Outcome>
 

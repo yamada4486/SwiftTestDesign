@@ -11,7 +11,14 @@ import PackageDescription
 
 let package = Package(
     name: "TestDesign",
-    platforms: [.iOS(.v26), .macOS(.v26)],
+    platforms: [
+        .iOS(.v26),
+        .macOS(.v26),
+        .macCatalyst(.v26),
+        .watchOS(.v26),
+        .tvOS(.v26),
+        .visionOS(.v26)
+    ],
     products: [.library(name: "TestDesign", targets: ["TestDesign"])],
     targets: [
         .target(name: "TestDesign"),

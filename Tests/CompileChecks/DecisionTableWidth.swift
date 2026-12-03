@@ -7,7 +7,6 @@
 
 import TestDesign
 
-@available(anyAppleOS 26, *)
 private func checkDecisionTableWidth() {
     let positive = DecisionCondition<Int, Bool>("Positive") { $0 > 0 }
     let even = DecisionCondition<Int, Bool>("Even", isSatisfiedBy: { $0.isMultiple(of: 2) })
@@ -37,7 +36,6 @@ private struct Shipment: Hashable {
     let region: Region
 }
 
-@available(anyAppleOS 26, *)
 private func checkDecisionTableColumnTypes() {
     let size = Condition("Size", \Shipment.size)
     let region = Condition("Region", \Shipment.region)

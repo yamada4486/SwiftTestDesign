@@ -25,7 +25,6 @@ public struct DecisionTable<Input: Hashable & Sendable, Outcome: Sendable>: Send
     }
 
     /// Declares rules whose entries identify their conditions in any order, with the width checked at compile time.
-    @available(anyAppleOS 26, *)
     public init<let count: Int>(
         conditions: InlineArray<count, any DecisionTableCondition<Input>>,
         rules: [DecisionRule<count, Input, Outcome>]
