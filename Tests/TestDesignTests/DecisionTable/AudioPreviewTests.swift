@@ -3,35 +3,15 @@ import Testing
 
 struct AudioPreviewTests {
     @Test
-    func previewsEndAtTheTrackLengthOrThePlacementLimit() throws {
-        try verifyRules(
-            Column("Placement", values: PreviewPlacement.allCases),
-            Column("Track length in seconds", values: [11, 12, 13, 26, 27, 28])
-        ) {
-            for seconds in [11, 12] {
-                Rule(.any, .value(seconds), action: seconds)
-            }
-            Rule(.catalog, 13, action: 13)
-            Rule(.catalog, 26, action: 26)
-            for seconds in [27, 28] {
-                Rule(.catalog, seconds, action: 27)
-            }
-            Otherwise(12)
-        } perform: { placement, trackSeconds in
-            placement.previewLengthInSeconds(forTrackLasting: trackSeconds)
+    func previewsPlayTheFirstThirtySecondsOrTheWholeTrackIfShorter() throws {
+        try verifyRules(Column("Track length in seconds", values: [29, 30, 31])) {
+            Rule(29, action: 29)
+            Rule(30, action: 30)
+            Rule(31, action: 30)
+        } perform: { trackSeconds in
+            min(trackSeconds, 30)
         } expect: { actual, expected in
             #expect(actual == expected)
-        }
-    }
-}
-
-private enum PreviewPlacement: CaseIterable {
-    case catalog, shareCard
-
-    func previewLengthInSeconds(forTrackLasting seconds: Int) -> Int {
-        switch self {
-        case .catalog: min(seconds, 27)
-        case .shareCard: min(seconds, 12)
         }
     }
 }

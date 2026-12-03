@@ -2,74 +2,32 @@
 
 Apply events to the same instance and check its state or return value immediately after each operation.
 
-## Trace a playlist vote from nomination to selection
+## Check off an item and undo the change
 
-Listeners nominate two different tracks for the next spot on a shared playlist. Voting opens when the second track joins the ballot. Each listener can vote once, and the first track to receive three votes wins. Jo tries to vote before the ballot opens, then tries again after the second nomination.
-
-| Starting state | Event | What to check |
-| --- | --- | --- |
-| Nominating | Nominate Drift | Still nominating |
-| Nominating | Jo votes for Drift | Drift has zero votes |
-| Nominating | Nominate Beacon | Voting opens |
-| Voting | Jo votes for Drift | Drift has one vote |
-| Voting | Ali votes for Drift | Voting stays open |
-| Voting | Bo votes for Drift | Drift is selected |
-
-Use one ``Event`` for each row. The early vote and Jo’s later vote use the same listener and track, so the pair checks that an early attempt neither counts nor uses up a ballot.
+A shopping list starts with milk and bread. Checking off milk leaves only bread to buy. Undoing that action puts milk back on the list.
 
 ```swift
 import TestDesign
 import Testing
 
 @Test
-func aTrackNeedsThreeVotesAfterNominationsClose() throws {
-    var poll = PlaylistPoll()
-    try #require(poll.state == .nominating)
+func checkingOffMilkAndUndoingRestoresTheShoppingList() throws {
+    var stillToBuy: Set<String> = ["Milk", "Bread"]
 
     try verifyTransitions {
-        Event { poll.nominate("Drift") } expect: { try #require(poll.state == .nominating) }
-        Event { poll.vote(for: "Drift", by: "Jo") } expect: { try #require(poll.votes(for: "Drift") == 0) }
-        Event { poll.nominate("Beacon") } expect: { try #require(poll.state == .voting) }
-        Event { poll.vote(for: "Drift", by: "Jo") } expect: { try #require(poll.votes(for: "Drift") == 1) }
-        Event { poll.vote(for: "Drift", by: "Ali") } expect: { try #require(poll.state == .voting) }
-        Event { poll.vote(for: "Drift", by: "Bo") } expect: { try #require(poll.state == .selected("Drift")) }
-    }
-}
-
-private struct PlaylistPoll {
-    enum State: Equatable {
-        case nominating, voting, selected(String)
-    }
-
-    private(set) var state = State.nominating
-    private var nominees: Set<String> = []
-    private var ballots: [String: String] = [:]
-
-    mutating func nominate(_ track: String) {
-        guard state == .nominating else { return }
-        nominees.insert(track)
-        if nominees.count == 2 {
-            state = .voting
+        Event { stillToBuy.remove("Milk") } expect: {
+            try #require(stillToBuy == ["Bread"])
         }
-    }
-
-    func votes(for track: String) -> Int {
-        ballots.values.count { $0 == track }
-    }
-
-    mutating func vote(for track: String, by listener: String) {
-        guard state == .voting, nominees.contains(track), ballots[listener] == nil else { return }
-        ballots[listener] = track
-        if votes(for: track) == 3 {
-            state = .selected(track)
+        Event { stillToBuy.insert("Milk") } expect: {
+            #expect(stillToBuy == ["Milk", "Bread"])
         }
     }
 }
 ```
 
-Pass at least one event to ``verifyTransitions(_:)``. It runs each operation and its assertions before starting the next event. When the operation returns a value, the `expect:` closure can accept that value as its argument.
+The final list matches the starting list. A test that checks only the final state would pass even if checking off milk did nothing. Each ``Event`` checks the list immediately after its operation. If the first `try #require` fails, ``verifyTransitions(_:)`` stops before the undo.
 
-Use `try #require` when the next step depends on the current observation. It throws on failure, so a premature selection stops this sequence at the vote that caused it. Use `#expect` when later checks can still run. Any error thrown by the operation or its assertions propagates to the caller.
+A sequence needs at least one event. If an operation returns a value, its `expect:` closure can check that value directly. An error thrown by either closure stops the sequence and propagates to the caller.
 
 ## Await an operation or assertion
 

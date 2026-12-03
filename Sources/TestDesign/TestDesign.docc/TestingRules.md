@@ -14,18 +14,19 @@ Suppose members always get free shipping. Nonmembers pay $5 on orders below $30 
 
 ## Generate cases from the columns
 
-Give each ``Column`` a name and representative values. Write each ``Rule`` in the same order as the columns, and use its action to specify the expected fee. The Swift examples express both subtotals and fees in cents.
+Give each ``Column`` a name and representative values. Write each ``Rule`` in the same order as the columns, and use its action to specify the expected fee. The Swift examples use `Decimal` for dollar amounts.
 
 ```swift
+import Foundation
 import TestDesign
 import Testing
 
 private struct Order: Hashable, Sendable {
     let isMember: Bool
-    let subtotalInCents: Int
+    let subtotalInDollars: Decimal
 
-    var shippingFeeInCents: Int {
-        isMember || subtotalInCents >= 3_000 ? 0 : 500
+    var shippingFeeInDollars: Decimal {
+        isMember || subtotalInDollars >= 30 ? 0 : 5
     }
 }
 
@@ -33,20 +34,20 @@ private struct Order: Hashable, Sendable {
 func shippingFeesCoverBothSidesOfTheThreshold() throws {
     try verifyRules(
         Column("Member", values: [true, false]),
-        Column("Subtotal of at least $30", yes: 3_000, no: 2_999)
+        Column("Subtotal of at least $30", yes: 30, no: 29.99)
     ) {
         Rule(true, .any, action: 0)
         Rule(false, true, action: 0)
-        Otherwise(500)
-    } perform: { isMember, subtotalInCents in
-        Order(isMember: isMember, subtotalInCents: subtotalInCents).shippingFeeInCents
+        Otherwise(5)
+    } perform: { isMember, subtotalInDollars in
+        Order(isMember: isMember, subtotalInDollars: subtotalInDollars).shippingFeeInDollars
     } expect: { actual, expected in
         #expect(actual == expected)
     }
 }
 ```
 
-In the first rule, `.any` matches both subtotals for members. In the second rule, `true` in the subtotal column selects the value passed to `yes:`, so `perform:` receives `3_000` cents. ``Otherwise`` supplies the fee for the remaining combination.
+In the first rule, `.any` matches both subtotals for members. In the second rule, `true` in the subtotal column selects the value passed to `yes:`, so `perform:` receives $30. ``Otherwise`` supplies the fee for the remaining combination.
 
 ``verifyRules(_:rules:perform:expect:)`` runs all four combinations. For each one, it passes the result of `perform:` and the expected outcome to `expect:`. To check side effects such as a mock's call count, create a fresh subject and mock inside `perform:` and return the observations together.
 
@@ -57,23 +58,23 @@ If you already have orders, create a ``DecisionTable`` and use a ``Condition`` f
 ```swift
 @Test
 func eachOrderReceivesTheFeeForItsMatchingRule() throws {
-    let table = DecisionTable<Order, Int>(
+    let table = DecisionTable<Order, Decimal>(
         Condition("Member", \Order.isMember),
-        Condition("Subtotal of at least $30", isSatisfiedBy: { $0.subtotalInCents >= 3_000 })
+        Condition("Subtotal of at least $30", isSatisfiedBy: { $0.subtotalInDollars >= 30 })
     ) {
         Rule(true, .any, action: 0)
         Rule(false, true, action: 0)
-        Otherwise(500)
+        Otherwise(5)
     }
 
     let orders = [
-        Order(isMember: false, subtotalInCents: 100),
-        Order(isMember: false, subtotalInCents: 2_999),
-        Order(isMember: false, subtotalInCents: 3_000),
-        Order(isMember: true, subtotalInCents: 2_999)
+        Order(isMember: false, subtotalInDollars: 1),
+        Order(isMember: false, subtotalInDollars: 29.99),
+        Order(isMember: false, subtotalInDollars: 30),
+        Order(isMember: true, subtotalInDollars: 29.99)
     ]
     try verifyRules(table, inputs: orders) { order, expected in
-        #expect(order.shippingFeeInCents == expected)
+        #expect(order.shippingFeeInDollars == expected)
     }
 }
 ```
