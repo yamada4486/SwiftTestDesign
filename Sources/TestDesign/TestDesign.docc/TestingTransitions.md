@@ -75,10 +75,10 @@ The table checks one path to each source state. If closing search should restore
 
 ## Reuse a specification
 
-Call ``TransitionTableDefinition/validate()`` to check state definitions, rules, and reachability. To exercise the same definition with a different implementation, pass it to another ``TransitionTable`` with that implementation's factory and event handler. For asynchronous initialization or event handling, use ``AsyncTransitionTable`` and await the macro. An async helper that constructs a non-`Sendable` subject can use `nonisolated(nonsending)` to run on the verifier's actor.
+Call ``TransitionTableDefinition/validate()`` to check state definitions, rules, and reachability. To exercise the same definition with a different implementation, pass it to another ``TransitionTable`` with that implementation's factory and event handler. If any of `initial:`, `perform:`, or `expect:` is asynchronous, call `await #verifyTransitions(transitionTable)`. An async helper that constructs a non-`Sendable` subject can use `nonisolated(nonsending)` to run on the verifier's actor.
 
 ```swift
-let transitionTable = AsyncTransitionTable(definition, initial: { Sheet() }) { sheet, event in
+let transitionTable = TransitionTable(definition, initial: { Sheet() }) { sheet, event in
     await sheet.sendAsynchronously(event)
 }
 await #verifyTransitions(transitionTable)

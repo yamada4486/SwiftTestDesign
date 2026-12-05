@@ -1,9 +1,3 @@
-/// The verification function stored by a rule table with synchronous operations.
-public typealias SynchronousRuleExecution = ((_ passed: Bool, _ detail: String) -> Void) -> Void
-
-/// The verification function stored by a rule table with asynchronous operations.
-public typealias AsynchronousRuleExecution = nonisolated(nonsending) ((_ passed: Bool, _ detail: String) -> Void) async -> Void
-
 /// A decision table and the operation to run for each feasible case.
 ///
 /// Pass the table to `#verifyRules` to record one Swift Testing expectation per case.
@@ -16,10 +10,11 @@ public typealias AsynchronousRuleExecution = nonisolated(nonsending) ((_ passed:
 /// For an asynchronous operation, pass a sendable key path or use an isolated
 /// comparison closure to read an actor-isolated property.
 public struct RuleTable<Execution> {
-    private let run: Execution
+    /// Reports verification outcomes to the expansion of `#verifyRules`.
+    public let _verifyCases: Execution
 }
 
-extension RuleTable where Execution == SynchronousRuleExecution {
+extension RuleTable where Execution == ((Bool, String) -> Void) -> Void {
     /// Uses typed columns and rule rows, passing one representative input per column to `perform`.
     public init<each Input, each Value, Outcome: Equatable & Sendable>(
         columns: RuleColumns<(repeat each Input), repeat each Value>,
@@ -121,7 +116,7 @@ extension RuleTable where Execution == SynchronousRuleExecution {
         expect: @escaping (Actual, Outcome) throws -> Bool,
         perform: @escaping (Input) throws -> Actual
     ) {
-        run = { report in
+        _verifyCases = { report in
             do {
                 for row in try cases() {
                     let actual: Actual
@@ -144,14 +139,9 @@ extension RuleTable where Execution == SynchronousRuleExecution {
             }
         }
     }
-
-    /// Reports each case's outcome to the `#verifyRules` macro.
-    public func _verifyCases(_ report: (_ passed: Bool, _ detail: String) -> Void) {
-        run(report)
-    }
 }
 
-extension RuleTable where Execution == AsynchronousRuleExecution {
+extension RuleTable where Execution == nonisolated(nonsending) ((Bool, String) -> Void) async -> Void {
     /// Uses typed columns and rule rows, passing one representative input per column to `perform`.
     public init<each Input, each Value, Outcome: Equatable & Sendable>(
         columns: RuleColumns<(repeat each Input), repeat each Value>,
@@ -253,7 +243,7 @@ extension RuleTable where Execution == AsynchronousRuleExecution {
         expect: @escaping @isolated(any) (Actual, Outcome) async throws -> Bool,
         perform: @escaping @isolated(any) (Input) async throws -> Actual
     ) {
-        run = { report in
+        _verifyCases = { report in
             do {
                 for row in try cases() {
                     let actual: Actual
@@ -276,15 +266,7 @@ extension RuleTable where Execution == AsynchronousRuleExecution {
             }
         }
     }
-
-    /// Reports each case's outcome to the `#verifyRules` macro.
-    public nonisolated(nonsending) func _verifyCases(_ report: (_ passed: Bool, _ detail: String) -> Void) async {
-        await run(report)
-    }
 }
-
-/// A rule table with asynchronous verification, also constructible with `RuleTable(...)`.
-public typealias AsyncRuleTable = RuleTable<AsynchronousRuleExecution>
 
 private extension DecisionCase {
     var context: String {

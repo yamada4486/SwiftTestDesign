@@ -35,4 +35,3 @@ Bind a specification to the operation under test with ``RuleTable`` or ``Transit
 - ``TransitionTableDefinition``
 - ``TransitionEvent``
 - ``TransitionTable``
-- ``AsyncTransitionTable``

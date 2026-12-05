@@ -158,7 +158,7 @@ struct VerifyTransitionsTests {
     func checksEachAwaitedPreparationStepBeforeReplayingTheRestOfThePath() async {
         var sent: [Stage] = []
         var checked: [Stage] = []
-        let table = AsyncTransitionTable(jobTable(), initial: { Job() }) { job, _ in
+        let table = TransitionTable(jobTable(), initial: { Job() }) { job, _ in
             await Task.yield()
             sent.append(job.stage)
             job.stage = .finished
@@ -240,7 +240,7 @@ struct VerifyTransitionsTests {
     func asyncTableReportsThrowingEventsAndFailedResultsInOrderOnTheCallingActor() async {
         enum Failure: Error { case rejected }
 
-        let table = AsyncTransitionTable(sheetTable(), initial: {
+        let table = TransitionTable(sheetTable(), initial: {
             await Task.yield()
             MainActor.preconditionIsolated()
             return Sheet(isEditing: false)
@@ -267,6 +267,22 @@ struct VerifyTransitionsTests {
 
     @Test
     @MainActor
+    func awaitsAnAsyncResultCheckForASynchronousEventHandler() async {
+        var checked: [Input] = []
+        let table = TransitionTable(sheetTable(), initial: { Sheet(isEditing: false) }) { sheet, event in
+            if event == .edit { sheet.isEditing = true }
+        } expect: { _, _, event in
+            await Task.yield()
+            checked.append(event)
+            return true
+        }
+
+        await #verifyTransitions(table)
+        #expect(checked == [.edit, .shrink, .edit, .shrink])
+    }
+
+    @Test
+    @MainActor
     func awaitsEachResultAssertionOnTheCallingActorAndContinuesAfterAnError() async {
         final class Session {
             var editing = false
@@ -281,7 +297,7 @@ struct VerifyTransitionsTests {
             TransitionEvent(.edit, from: .viewing, to: .editing)
         }
         var calls: [String] = []
-        let table = AsyncTransitionTable(definition, initial: {
+        let table = TransitionTable(definition, initial: {
             await Task.yield()
             MainActor.preconditionIsolated()
             calls.append("make")

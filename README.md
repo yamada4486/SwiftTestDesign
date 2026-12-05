@@ -26,9 +26,9 @@ Replace `try verifyRules(...)` with `#verifyRules(table)`. Construct the table w
 
 The old `verifyTransitions` ran a sequence of `Event` or `AsyncEvent` values in declaration order. To migrate a sequence to a table, describe the observable states with `TransitionStates` and declare the expected changes in a `TransitionTableDefinition`. Pass the definition, a fresh subject factory, and the event handler to `TransitionTable`, then call `#verifyTransitions(table)`. Each state and event pair runs on its own subject. For tests that depend on one particular history, write the sequence and its assertions directly in a Swift Testing test.
 
-When a rule's `perform:` or `expect:` closure is asynchronous, pass it to `RuleTable` and call `await #verifyRules(table)`. This overload was added after `0.2.0`. The `AsyncRuleTable` name from `0.2.0` remains available. Swift infers the execution type at construction. If a helper declares a synchronous table as its return type, update `-> RuleTable` to `-> RuleTable<SynchronousRuleExecution>`.
+When a rule's `perform:` or `expect:` closure is asynchronous, pass it to `RuleTable` and call `await #verifyRules(table)`. When a transition's `initial:`, `perform:`, or `expect:` closure is asynchronous, pass it to `TransitionTable` and call `await #verifyTransitions(table)`. Both verification macros record a thrown operation error at the call site and continue with the next case.
 
-For asynchronous state transitions, use `AsyncTransitionTable` and call `await #verifyTransitions(table)`. Both verification macros record a thrown operation error at the call site and continue with the next case.
+When upgrading from `0.2.0`, replace `AsyncRuleTable(...)` with `RuleTable(...)` and `AsyncTransitionTable(...)` with `TransitionTable(...)`. Swift infers the table's execution type from the closures you pass.
 
 ## Test a shipping policy
 

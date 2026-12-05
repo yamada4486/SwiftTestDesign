@@ -13,9 +13,6 @@ public macro verifyRules<Execution>(_ table: RuleTable<Execution>) = #externalMa
 /// and event at this macro invocation, including failures during preparation.
 /// An invalid table produces one failure before any subject is created. After a
 /// cell fails, verification continues with a fresh subject for the next cell.
+/// Use `await #verifyTransitions(table)` when the factory, event handler, or result check is asynchronous.
 @freestanding(expression)
-public macro verifyTransitions(_ table: TransitionTable) = #externalMacro(module: "TestDesignMacros", type: "VerifyTransitionsMacro")
-
-/// Awaits each transition cell in order and records its result at this macro invocation.
-@freestanding(expression)
-public macro verifyTransitions(_ table: AsyncTransitionTable) = #externalMacro(module: "TestDesignMacros", type: "VerifyAsyncTransitionsMacro")
+public macro verifyTransitions<Execution>(_ table: TransitionTable<Execution>) = #externalMacro(module: "TestDesignMacros", type: "VerifyTransitionsMacro")

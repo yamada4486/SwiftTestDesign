@@ -2,9 +2,14 @@
 ///
 /// Pass this value to `#verifyTransitions` to record one expectation for each
 /// state and event pair, including pairs omitted from the transition rules.
-public struct TransitionTable {
-    private let run: ((Bool, String) -> Void) -> Void
+/// When `initial:`, `perform:`, or `expect:` is asynchronous, use
+/// `await #verifyTransitions(table)` to check the cells in order on the calling actor.
+public struct TransitionTable<Execution> {
+    /// Reports verification outcomes to the expansion of `#verifyTransitions`.
+    public let _verifyCases: Execution
+}
 
+extension TransitionTable where Execution == ((Bool, String) -> Void) -> Void {
     /// Creates a verification that evaluates `initial` once for each cell.
     /// Return a fresh instance from the factory when the subject is a reference type.
     /// After the cell reaches its expected destination, `expect` receives the result
@@ -16,7 +21,7 @@ public struct TransitionTable {
         perform: @escaping (_ subject: inout Subject, _ event: EventID) throws -> Result,
         expect: @escaping (_ result: Result, _ source: StateID, _ event: EventID) throws -> Bool = { _, _, _ in true }
     ) {
-        run = { report in
+        _verifyCases = { report in
             guard let plan = table.verificationPlan(reportingTo: report) else { return }
             for (cell, preparation) in plan {
                 let name = table.describe(cell)
@@ -36,19 +41,9 @@ public struct TransitionTable {
             }
         }
     }
-
-    /// Reports verification outcomes to the expansion of `#verifyTransitions`.
-    public func _verifyCases(_ report: (_ passed: Bool, _ detail: String) -> Void) {
-        run(report)
-    }
 }
 
-/// A ``TransitionTableDefinition`` bound to an asynchronous subject factory and event handler.
-///
-/// Use `await #verifyTransitions(table)` to check every cell on the calling actor.
-public struct AsyncTransitionTable {
-    private let run: nonisolated(nonsending) ((Bool, String) -> Void) async -> Void
-
+extension TransitionTable where Execution == nonisolated(nonsending) ((Bool, String) -> Void) async -> Void {
     /// Creates a verification that awaits a fresh initial subject, then sends
     /// preparation events and the cell's own event in order. After the destination
     /// matches, the verifier awaits `expect` with the cell's result, source, and event.
@@ -59,7 +54,7 @@ public struct AsyncTransitionTable {
         perform: nonisolated(nonsending) @escaping (_ subject: inout Subject, _ event: EventID) async throws -> Result,
         expect: nonisolated(nonsending) @escaping (_ result: Result, _ source: StateID, _ event: EventID) async throws -> Bool = { _, _, _ in true }
     ) {
-        run = { report in
+        _verifyCases = { report in
             guard let plan = table.verificationPlan(reportingTo: report) else { return }
             for (cell, preparation) in plan {
                 let name = table.describe(cell)
@@ -78,11 +73,6 @@ public struct AsyncTransitionTable {
                 }
             }
         }
-    }
-
-    /// Reports asynchronous verification outcomes to the expansion of `#verifyTransitions`.
-    public nonisolated(nonsending) func _verifyCases(_ report: (_ passed: Bool, _ detail: String) -> Void) async {
-        await run(report)
     }
 }
 

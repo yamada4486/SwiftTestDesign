@@ -62,10 +62,10 @@ struct VerificationMacroTests {
 
         var subjectsMade = 0
         await #verifyTransitions(.init(Self.switchDefinition(), initial: {
+            await Task.yield()
             subjectsMade += 1
             return false
         }) { subject, _ in
-            await Task.yield()
             subject = true
         })
         #expect(subjectsMade == 2)
@@ -85,7 +85,7 @@ struct VerificationMacroTests {
     }
 }
 
-private extension RuleTable where Execution == SynchronousRuleExecution {
+private extension RuleTable where Execution == ((Bool, String) -> Void) -> Void {
     static var shipping: Self {
         let columns = RuleColumns { RuleColumn("Member", values: [true, false]) }
         return Self(columns: columns, rows: [.init(true, action: 0), .otherwise(5)]) { $0 ? 0 : 5 }
