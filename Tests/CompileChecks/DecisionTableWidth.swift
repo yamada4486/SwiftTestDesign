@@ -85,4 +85,9 @@ private func checkColumnBuilderAndArrayRules() {
     let oneColumn: RuleRow<Int, Size> = .init(.small, action: 0)
     _ = RuleTable(columns: columns, rows: [oneColumn], perform: { _, _ in 0 }) // expected-error {{cannot convert value of type 'RuleRow<Int, Size>' to expected element type}} expected-note {{arguments to generic parameter 'Value'}}
     _ = RuleTable(columns: columns, rows: [.init(.small, .local, action: 0)], perform: { _, _ in 0 })
+
+    let perform: (Size, Region) -> Int = { _, _ in 0 }
+    _ = RuleTable(columns: columns, rows: { RuleRow(.small, .local, action: 0) }, perform: perform)
+    _ = RuleTable(columns: columns, rows: { oneColumn }, perform: perform) // expected-error {{pack expansion requires that 'Size' and 'Size, Region' have the same shape}}
+    _ = RuleTable(columns: columns, rows: { RuleRow(.local, .small, action: 0) }, perform: perform) // expected-error {{reference to member 'local' cannot be resolved without a contextual type}} expected-error {{reference to member 'small' cannot be resolved without a contextual type}}
 }

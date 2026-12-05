@@ -7,6 +7,8 @@
 
 /// A decision table and the operation to run for each feasible case.
 ///
+/// With typed columns, declare one ``RuleRow`` per line in the `rows:` builder
+/// or pass an array of previously defined rows.
 /// Pass the table to `#verifyRules` to record one Swift Testing expectation per case.
 /// The default comparison uses `==`. Pass a key path to `expect:` to compare a
 /// property of the result, or a closure to define what counts as a match.
@@ -22,6 +24,15 @@ public struct RuleTable<Execution> {
 }
 
 extension RuleTable where Execution == ((Bool, String) -> Void) -> Void {
+    /// Builds the rows once and compares each result with its expected outcome using `==`.
+    public init<each Input, each Value, Outcome: Equatable & Sendable>(
+        columns: RuleColumns<(repeat each Input), repeat each Value>,
+        @RuleRowBuilder<Outcome, repeat each Value> rows: () -> [RuleRow<Outcome, repeat each Value>],
+        perform: @escaping (repeat each Input) throws -> Outcome
+    ) {
+        self.init(columns: columns, rows: rows(), perform: perform)
+    }
+
     /// Uses typed columns and rule rows, passing one representative input per column to `perform`.
     public init<each Input, each Value, Outcome: Equatable & Sendable>(
         columns: RuleColumns<(repeat each Input), repeat each Value>,
@@ -29,6 +40,16 @@ extension RuleTable where Execution == ((Bool, String) -> Void) -> Void {
         perform: @escaping (repeat each Input) throws -> Outcome
     ) {
         self.init(columns: columns, rows: rows, perform: perform, expect: { $0 == $1 })
+    }
+
+    /// Builds the rows once and compares the selected property of each result with its expected outcome.
+    public init<each Input, each Value, Actual, Outcome: Equatable & Sendable>(
+        columns: RuleColumns<(repeat each Input), repeat each Value>,
+        @RuleRowBuilder<Outcome, repeat each Value> rows: () -> [RuleRow<Outcome, repeat each Value>],
+        perform: @escaping (repeat each Input) throws -> Actual,
+        expect: KeyPath<Actual, Outcome>
+    ) {
+        self.init(columns: columns, rows: rows(), perform: perform, expect: expect)
     }
 
     /// Compares the selected property of each result with the matching row's outcome using `==`.
@@ -41,6 +62,16 @@ extension RuleTable where Execution == ((Bool, String) -> Void) -> Void {
         self.init(columns: columns, rows: rows) { (inputs: repeat each Input) in
             try perform(repeat each inputs)[keyPath: expect]
         }
+    }
+
+    /// Builds the rows once and calls `expect` with each result and its expected outcome.
+    public init<each Input, each Value, Actual, Outcome: Sendable>(
+        columns: RuleColumns<(repeat each Input), repeat each Value>,
+        @RuleRowBuilder<Outcome, repeat each Value> rows: () -> [RuleRow<Outcome, repeat each Value>],
+        perform: @escaping (repeat each Input) throws -> Actual,
+        expect: @escaping (Actual, Outcome) throws -> Bool
+    ) {
+        self.init(columns: columns, rows: rows(), perform: perform, expect: expect)
     }
 
     /// Uses typed columns and rule rows, passing one representative input per column to `perform`.
@@ -149,6 +180,15 @@ extension RuleTable where Execution == ((Bool, String) -> Void) -> Void {
 }
 
 extension RuleTable where Execution == nonisolated(nonsending) ((Bool, String) -> Void) async -> Void {
+    /// Builds the rows once and compares each result with its expected outcome using `==`.
+    public init<each Input, each Value, Outcome: Equatable & Sendable>(
+        columns: RuleColumns<(repeat each Input), repeat each Value>,
+        @RuleRowBuilder<Outcome, repeat each Value> rows: () -> [RuleRow<Outcome, repeat each Value>],
+        perform: @escaping @isolated(any) (repeat each Input) async throws -> Outcome
+    ) {
+        self.init(columns: columns, rows: rows(), perform: perform)
+    }
+
     /// Uses typed columns and rule rows, passing one representative input per column to `perform`.
     public init<each Input, each Value, Outcome: Equatable & Sendable>(
         columns: RuleColumns<(repeat each Input), repeat each Value>,
@@ -156,6 +196,16 @@ extension RuleTable where Execution == nonisolated(nonsending) ((Bool, String) -
         perform: @escaping @isolated(any) (repeat each Input) async throws -> Outcome
     ) {
         self.init(columns: columns, rows: rows, perform: perform, expect: { $0 == $1 })
+    }
+
+    /// Builds the rows once and compares the selected property of each result with its expected outcome.
+    public init<each Input, each Value, Actual: Sendable, Outcome: Equatable & Sendable>(
+        columns: RuleColumns<(repeat each Input), repeat each Value>,
+        @RuleRowBuilder<Outcome, repeat each Value> rows: () -> [RuleRow<Outcome, repeat each Value>],
+        perform: @escaping @isolated(any) (repeat each Input) async throws -> Actual,
+        expect: KeyPath<Actual, Outcome> & Sendable
+    ) {
+        self.init(columns: columns, rows: rows(), perform: perform, expect: expect)
     }
 
     /// Awaits each result and compares its selected property with the matching row's outcome using `==`.
@@ -168,6 +218,16 @@ extension RuleTable where Execution == nonisolated(nonsending) ((Bool, String) -
         self.init(columns: columns, rows: rows) { (inputs: repeat each Input) in
             try await perform(repeat each inputs)[keyPath: expect]
         }
+    }
+
+    /// Builds the rows once and calls `expect` with each result and its expected outcome.
+    public init<each Input, each Value, Actual: Sendable, Outcome: Sendable>(
+        columns: RuleColumns<(repeat each Input), repeat each Value>,
+        @RuleRowBuilder<Outcome, repeat each Value> rows: () -> [RuleRow<Outcome, repeat each Value>],
+        perform: @escaping @isolated(any) (repeat each Input) async throws -> Actual,
+        expect: @escaping @isolated(any) (Actual, Outcome) async throws -> Bool
+    ) {
+        self.init(columns: columns, rows: rows(), perform: perform, expect: expect)
     }
 
     /// Uses typed columns and rule rows, passing one representative input per column to `perform`.

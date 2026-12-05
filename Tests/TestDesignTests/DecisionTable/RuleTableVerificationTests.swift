@@ -22,10 +22,11 @@ struct RuleTableVerificationTests {
             RuleColumn("Member", values: [true, false])
             RuleColumn("Meets threshold", yes: 30, no: 29)
         }
-        let rows: [RuleRow<Int, Bool, Bool>] = [
-            .init(true, true, action: 1), .init(false, false, action: 4), .otherwise(0)
-        ]
-        let table = RuleTable(columns: columns, rows: rows, perform: Order.init, expect: \.shippingFee)
+        let table = RuleTable(columns: columns, rows: {
+            RuleRow(true, true, action: 1)
+            RuleRow(false, false, action: 4)
+            RuleRow.otherwise(0)
+        }, perform: Order.init, expect: \.shippingFee)
 
         let failures = verificationFailures { #verifyRules(table) }
         #expect(failures == [

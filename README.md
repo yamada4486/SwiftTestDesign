@@ -1,77 +1,215 @@
 # SwiftTestDesign
 
-SwiftTestDesign helps you apply decision table and state transition testing with Swift Testing. It checks decision tables for missing or overlapping rules. A state transition table defines observable states and valid transitions, then exercises every state and event pair against your implementation.
-
-## Installation
-
-Version `0.2.0` requires Swift 6.4 or later and a minimum deployment target of 26 on iOS, macOS, Mac Catalyst, watchOS, tvOS, and visionOS.
-
-Add the package to your `Package.swift` dependencies.
-
-```swift
-.package(url: "https://github.com/yamada4486/SwiftTestDesign.git", from: "0.2.0")
-```
-
-Then add the `TestDesign` product to your test target's dependencies.
-
-```swift
-.product(name: "TestDesign", package: "SwiftTestDesign")
-```
-
-## Migrating from 0.1.0
-
-For decision tables, rename `Column` to `RuleColumn`, `Rule` to `RuleRow`, `Condition` to `DecisionCondition`, and `DecisionMatch` to `RuleMatch`. Replace `Otherwise(outcome)` with `.otherwise(outcome)` in a row array or `RuleRow.otherwise(outcome)` in a rule builder.
-
-Replace `try verifyRules(...)` with `#verifyRules(table)`. Construct the table with `RuleTable(columns:rows:perform:)` for generated cases or `RuleTable(_:inputs:perform:)` for an existing decision table and its inputs. The default comparison uses `==`. For a custom comparison, return a `Bool` from `expect:`.
-
-The old `verifyTransitions` ran a sequence of `Event` or `AsyncEvent` values in declaration order. To migrate a sequence to a table, describe the observable states with `TransitionStates` and declare the expected changes in a `TransitionTableDefinition`. Pass the definition, a fresh subject factory, and the event handler to `TransitionTable`, then call `#verifyTransitions(table)`. Each state and event pair runs on its own subject. For tests that depend on one particular history, write the sequence and its assertions directly in a Swift Testing test.
-
-When a rule's `perform:` or `expect:` closure is asynchronous, pass it to `RuleTable` and call `await #verifyRules(table)`. When a transition's `initial:`, `perform:`, or `expect:` closure is asynchronous, pass it to `TransitionTable` and call `await #verifyTransitions(table)`. Both verification macros record a thrown operation error at the call site and continue with the next case.
-
-When upgrading from `0.2.0`, replace `AsyncRuleTable(...)` with `RuleTable(...)` and `AsyncTransitionTable(...)` with `TransitionTable(...)`. Swift infers the table's execution type from the closures you pass.
+SwiftTestDesign adds decision tables and state transition tables to Swift Testing. With `RuleTable`, one row can describe the expected result for several cases, and Swift Testing still checks each combination of inputs.
 
 ## Test a shipping policy
 
-Suppose shipping costs $5. Members get free shipping on every order, and nonmembers get free shipping on orders of $30 or more. The test checks both membership statuses at $29.99 and $30.
+A store offers standard and express shipping, both domestically and internationally. Only domestic standard shipping qualifies for a discount. It is free for members and for orders of $30 or more. The other services have flat fees.
+
+Crossing destination and service with membership and the two subtotals at the discount boundary ($29.99 and $30) gives 16 cases.
+
+| Destination and service | Member, $29.99 | Member, $30 | Nonmember, $29.99 | Nonmember, $30 |
+| --- | ---: | ---: | ---: | ---: |
+| Domestic standard | $0 | $0 | $5 | $0 |
+| Domestic express | $10 | $10 | $10 | $10 |
+| International standard | $15 | $15 | $15 | $15 |
+| International express | $25 | $25 | $25 | $25 |
+
+<details>
+<summary>Shipping policy used by both examples</summary>
+
+```swift
+import Foundation
+
+private enum Destination: CaseIterable {
+    case domestic, international
+}
+
+private enum Service: CaseIterable {
+    case standard, express
+}
+
+private struct ShippingPolicy {
+    func shippingFeeInDollars(
+        destination: Destination, service: Service, isMember: Bool, subtotalInDollars: Decimal
+    ) -> Decimal {
+        switch (destination, service) {
+        case (.domestic, .standard): isMember || subtotalInDollars >= 30 ? 0 : 5
+        case (.domestic, .express): 10
+        case (.international, .standard): 15
+        case (.international, .express): 25
+        }
+    }
+}
+```
+
+</details>
+
+### One Swift Testing method per case
+
+Each cell in the fee table has its own `@Test` method. The 16 methods below follow the table row by row. [Runnable shipping tests](Tests/TestDesignTests/DecisionTable/ShippingFeeTests.swift)
+
+```swift
+import Testing
+
+struct ShippingFeeTests {
+    private let policy = ShippingPolicy()
+
+    @Test
+    func domesticStandardMemberBelowThresholdShipsFree() {
+        #expect(policy.shippingFeeInDollars(
+            destination: .domestic, service: .standard, isMember: true, subtotalInDollars: 29.99
+        ) == 0)
+    }
+
+    @Test
+    func domesticStandardMemberAtThresholdShipsFree() {
+        #expect(policy.shippingFeeInDollars(
+            destination: .domestic, service: .standard, isMember: true, subtotalInDollars: 30
+        ) == 0)
+    }
+
+    @Test
+    func domesticStandardNonmemberBelowThresholdPaysFiveDollars() {
+        #expect(policy.shippingFeeInDollars(
+            destination: .domestic, service: .standard, isMember: false, subtotalInDollars: 29.99
+        ) == 5)
+    }
+
+    @Test
+    func domesticStandardNonmemberAtThresholdShipsFree() {
+        #expect(policy.shippingFeeInDollars(
+            destination: .domestic, service: .standard, isMember: false, subtotalInDollars: 30
+        ) == 0)
+    }
+
+    @Test
+    func domesticExpressMemberBelowThresholdPaysTenDollars() {
+        #expect(policy.shippingFeeInDollars(
+            destination: .domestic, service: .express, isMember: true, subtotalInDollars: 29.99
+        ) == 10)
+    }
+
+    @Test
+    func domesticExpressMemberAtThresholdPaysTenDollars() {
+        #expect(policy.shippingFeeInDollars(
+            destination: .domestic, service: .express, isMember: true, subtotalInDollars: 30
+        ) == 10)
+    }
+
+    @Test
+    func domesticExpressNonmemberBelowThresholdPaysTenDollars() {
+        #expect(policy.shippingFeeInDollars(
+            destination: .domestic, service: .express, isMember: false, subtotalInDollars: 29.99
+        ) == 10)
+    }
+
+    @Test
+    func domesticExpressNonmemberAtThresholdPaysTenDollars() {
+        #expect(policy.shippingFeeInDollars(
+            destination: .domestic, service: .express, isMember: false, subtotalInDollars: 30
+        ) == 10)
+    }
+
+    @Test
+    func internationalStandardMemberBelowThresholdPaysFifteenDollars() {
+        #expect(policy.shippingFeeInDollars(
+            destination: .international, service: .standard, isMember: true, subtotalInDollars: 29.99
+        ) == 15)
+    }
+
+    @Test
+    func internationalStandardMemberAtThresholdPaysFifteenDollars() {
+        #expect(policy.shippingFeeInDollars(
+            destination: .international, service: .standard, isMember: true, subtotalInDollars: 30
+        ) == 15)
+    }
+
+    @Test
+    func internationalStandardNonmemberBelowThresholdPaysFifteenDollars() {
+        #expect(policy.shippingFeeInDollars(
+            destination: .international, service: .standard, isMember: false, subtotalInDollars: 29.99
+        ) == 15)
+    }
+
+    @Test
+    func internationalStandardNonmemberAtThresholdPaysFifteenDollars() {
+        #expect(policy.shippingFeeInDollars(
+            destination: .international, service: .standard, isMember: false, subtotalInDollars: 30
+        ) == 15)
+    }
+
+    @Test
+    func internationalExpressMemberBelowThresholdPaysTwentyFiveDollars() {
+        #expect(policy.shippingFeeInDollars(
+            destination: .international, service: .express, isMember: true, subtotalInDollars: 29.99
+        ) == 25)
+    }
+
+    @Test
+    func internationalExpressMemberAtThresholdPaysTwentyFiveDollars() {
+        #expect(policy.shippingFeeInDollars(
+            destination: .international, service: .express, isMember: true, subtotalInDollars: 30
+        ) == 25)
+    }
+
+    @Test
+    func internationalExpressNonmemberBelowThresholdPaysTwentyFiveDollars() {
+        #expect(policy.shippingFeeInDollars(
+            destination: .international, service: .express, isMember: false, subtotalInDollars: 29.99
+        ) == 25)
+    }
+
+    @Test
+    func internationalExpressNonmemberAtThresholdPaysTwentyFiveDollars() {
+        #expect(policy.shippingFeeInDollars(
+            destination: .international, service: .express, isMember: false, subtotalInDollars: 30
+        ) == 25)
+    }
+}
+```
+
+### The same 16 cases with RuleTable
+
+The last four methods all expect $25 for international express. In the single `@Test` below, the last row uses `.any` for membership and subtotal to cover those four orders.
 
 ```swift
 import Foundation
 import TestDesign
 import Testing
 
-private struct ShippingPolicy {
-    let standardFeeInDollars: Decimal
-
-    func shippingFeeInDollars(isMember: Bool, subtotalInDollars: Decimal) -> Decimal {
-        isMember || subtotalInDollars >= 30 ? 0 : standardFeeInDollars
-    }
-}
-
 @Test
-func membersAndOrdersAtOrAboveTheThresholdShipFree() {
+func shippingFeesMatchAllSixteenCombinations() {
     let columns = RuleColumns {
+        RuleColumn("Destination", values: Destination.allCases)
+        RuleColumn("Service", values: Service.allCases)
         RuleColumn("Member", values: [true, false])
         RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99)
     }
-    let rows: [RuleRow<Decimal, Bool, Bool>] = [
-        .init(.value(true), .any, action: 0),
-        .init(false, true, action: 0),
-        .otherwise(5)
-    ]
-    let policy = ShippingPolicy(standardFeeInDollars: 5)
-    let ruleTable = RuleTable(columns: columns, rows: rows, perform: policy.shippingFeeInDollars)
-
-    #verifyRules(ruleTable)
+    let policy = ShippingPolicy()
+    let table = RuleTable(
+        columns: columns,
+        rows: {
+            RuleRow(.value(.domestic), .value(.standard), true, .any, action: 0)
+            RuleRow(.domestic, .standard, false, true, action: 0)
+            RuleRow(.domestic, .standard, false, false, action: 5)
+            RuleRow(.value(.domestic), .value(.express), .any, .any, action: 10)
+            RuleRow(.value(.international), .value(.standard), .any, .any, action: 15)
+            RuleRow(.value(.international), .value(.express), .any, .any, action: 25)
+        },
+        perform: policy.shippingFeeInDollars
+    )
+    #verifyRules(table)
 }
 ```
 
-The method takes a `Bool` and a `Decimal` in column order, so you can pass `policy.shippingFeeInDollars` directly to `perform:`. If those inputs initialize an order with a computed shipping fee, use `perform: Order.init, expect: \.shippingFeeInDollars` to compare that property with each row's expected fee. The key-path form of `expect:` was added after `0.2.0`.
+The six rows specify the fees. The four columns generate the 16 orders, and `#verifyRules` calls the same policy method for each one. Remove the $5 row and the verifier identifies the uncovered domestic standard order for a nonmember at $29.99. It also reports overlapping rows before calling the policy.
 
-The first row gives members free shipping at either subtotal. The second gives nonmembers free shipping at the threshold. A nonmember with a $29.99 subtotal pays $5 for shipping. The macro compares the actual and expected fee for each of the four combinations. A failing expectation identifies the case and both fees. Gaps or overlapping rules are reported before calculating any fees. `RuleTable` also accepts an existing Swift array of columns when all columns have the same value and input types.
+If the fee is a property of an order, use `perform: Order.init, expect: \.shippingFeeInDollars` to check the same rates. The row-builder form of `rows:` and the key-path form of `expect:` were added after `0.2.0`. On `0.2.0`, pass the rows as an array to `RuleTable(columns:rows:perform:)`. [Decision-rule guide](Sources/TestDesign/TestDesign.docc/TestingRules.md)
 
-The decision-rule guide also shows how to [pass a binary operator](Sources/TestDesign/TestDesign.docc/TestingRules.md#pass-an-operator), [compare with a tolerance](Sources/TestDesign/TestDesign.docc/TestingRules.md#compare-with-a-tolerance), and [check a property of an async result](Sources/TestDesign/TestDesign.docc/TestingRules.md#check-a-property-of-an-asynchronous-result).
+The guide also shows how to [pass a binary operator](Sources/TestDesign/TestDesign.docc/TestingRules.md#pass-an-operator), [compare with a tolerance](Sources/TestDesign/TestDesign.docc/TestingRules.md#compare-with-a-tolerance), and [check a property of an async result](Sources/TestDesign/TestDesign.docc/TestingRules.md#check-a-property-of-an-asynchronous-result).
 
-For a table with just one column, see how a song preview handles tracks lasting 29, 30, or 31 seconds with a 30-second limit. [Shipping fee test](Tests/TestDesignTests/DecisionTable/ShippingFeeTests.swift) · [Audio preview test](Tests/TestDesignTests/DecisionTable/AudioPreviewTests.swift)
+For a table with just one column, see how a song preview handles tracks lasting 29, 30, or 31 seconds with a 30-second limit. [Audio preview test](Tests/TestDesignTests/DecisionTable/AudioPreviewTests.swift)
 
 ## Test a sheet's state transitions
 
@@ -114,6 +252,34 @@ struct SheetTransitionTests {
 ```
 
 This test exercises all 20 state and event pairs. To check a request for medium height while editing, the verifier creates a sheet, checks that it matches `.viewDetentMedium`, sends `.edit`, and checks for `.editLarge`. It then sends `.requestMedium` to that same sheet. Because the table omits this transition, the sheet must still match `.editLarge`. [State transition guide](Sources/TestDesign/TestDesign.docc/TestingTransitions.md) · [Complete sheet test and fixture](Tests/TestDesignTests/StateTransitions/SheetTransitionTests.swift)
+
+## Installation
+
+Version `0.2.0` requires Swift 6.4 or later and a minimum deployment target of 26 on iOS, macOS, Mac Catalyst, watchOS, tvOS, and visionOS.
+
+Add the package to your `Package.swift` dependencies.
+
+```swift
+.package(url: "https://github.com/yamada4486/SwiftTestDesign.git", from: "0.2.0")
+```
+
+Then add the `TestDesign` product to your test target's dependencies.
+
+```swift
+.product(name: "TestDesign", package: "SwiftTestDesign")
+```
+
+## Migrating from 0.1.0
+
+For decision tables, rename `Column` to `RuleColumn`, `Rule` to `RuleRow`, `Condition` to `DecisionCondition`, and `DecisionMatch` to `RuleMatch`. Replace `Otherwise(outcome)` with `.otherwise(outcome)` in a row array or `RuleRow.otherwise(outcome)` in a rule builder.
+
+Replace `try verifyRules(...)` with `#verifyRules(table)`. Construct the table with `RuleTable(columns:rows:perform:)` for generated cases or `RuleTable(_:inputs:perform:)` for an existing decision table and its inputs. The default comparison uses `==`. For a custom comparison, return a `Bool` from `expect:`.
+
+The old `verifyTransitions` ran a sequence of `Event` or `AsyncEvent` values in declaration order. To migrate a sequence to a table, describe the observable states with `TransitionStates` and declare the expected changes in a `TransitionTableDefinition`. Pass the definition, a fresh subject factory, and the event handler to `TransitionTable`, then call `#verifyTransitions(table)`. Each state and event pair runs on its own subject. For tests that depend on one particular history, write the sequence and its assertions directly in a Swift Testing test.
+
+When a rule's `perform:` or `expect:` closure is asynchronous, pass it to `RuleTable` and call `await #verifyRules(table)`. When a transition's `initial:`, `perform:`, or `expect:` closure is asynchronous, pass it to `TransitionTable` and call `await #verifyTransitions(table)`. Both verification macros record a thrown operation error at the call site and continue with the next case.
+
+When upgrading from `0.2.0`, replace `AsyncRuleTable(...)` with `RuleTable(...)` and `AsyncTransitionTable(...)` with `TransitionTable(...)`. Swift infers the table's execution type from the closures you pass.
 
 ## Run the tests
 

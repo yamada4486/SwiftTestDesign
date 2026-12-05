@@ -1,49 +1,177 @@
 # Testing decision rules
 
-Turn a policy into a decision table and test its outcomes at the boundaries where they change.
+Test a shipping policy with one Swift Testing method per combination, then express the same expectations in a single decision table.
 
-## Choose conditions and representative values
+## Write one test per combination
 
-Suppose members always get free shipping. Nonmembers pay $5 on orders below $30 and get free shipping on orders of $30 or more. Use $29.99 and $30 as representative subtotals to check the last cent below the threshold and the first subtotal that qualifies.
+For domestic standard shipping, members ship free. Nonmembers pay $5 below $30 and ship free from $30. Domestic express costs $10, international standard costs $15, and international express costs $25 regardless of membership or subtotal.
 
-| Member | Subtotal of at least $30 | Expected shipping fee |
-| --- | --- | --- |
-| Yes | Either | $0 |
-| No | Yes | $0 |
-| No | No | $5 |
-
-## Generate cases from the columns
-
-Pass a ``RuleColumns`` value to `columns:` and an array of ``RuleRow`` values to `rows:`. Each row supplies one entry per column and an expected fee. The Swift examples use `Decimal` for dollar amounts.
+Choose $29.99 and $30 to check either side of the free-shipping threshold. Two destinations, two services, two membership statuses, and two subtotals give 16 combinations. This Swift Testing suite checks each combination in its own method.
 
 ```swift
 import Foundation
-import TestDesign
 import Testing
 
+private enum Destination: CaseIterable, Sendable {
+    case domestic, international
+}
+
+private enum Service: CaseIterable, Sendable {
+    case standard, express
+}
+
 private struct Order: Hashable, Sendable {
+    let destination: Destination
+    let service: Service
     let isMember: Bool
     let subtotalInDollars: Decimal
 
     var shippingFeeInDollars: Decimal {
-        isMember || subtotalInDollars >= 30 ? 0 : 5
+        switch (destination, service) {
+        case (.domestic, .standard): isMember || subtotalInDollars >= 30 ? 0 : 5
+        case (.domestic, .express): 10
+        case (.international, .standard): 15
+        case (.international, .express): 25
+        }
     }
 }
 
 struct ShippingFeeTests {
     @Test
-    func shippingFeesCoverBothSidesOfTheThreshold() {
+    func memberGetsFreeDomesticStandardBelowThreshold() {
+        let order = Order(destination: .domestic, service: .standard, isMember: true, subtotalInDollars: 29.99)
+        #expect(order.shippingFeeInDollars == 0)
+    }
+
+    @Test
+    func memberGetsFreeDomesticStandardAtThreshold() {
+        let order = Order(destination: .domestic, service: .standard, isMember: true, subtotalInDollars: 30)
+        #expect(order.shippingFeeInDollars == 0)
+    }
+
+    @Test
+    func nonmemberPaysFiveForDomesticStandardBelowThreshold() {
+        let order = Order(destination: .domestic, service: .standard, isMember: false, subtotalInDollars: 29.99)
+        #expect(order.shippingFeeInDollars == 5)
+    }
+
+    @Test
+    func nonmemberGetsFreeDomesticStandardAtThreshold() {
+        let order = Order(destination: .domestic, service: .standard, isMember: false, subtotalInDollars: 30)
+        #expect(order.shippingFeeInDollars == 0)
+    }
+
+    @Test
+    func memberPaysTenForDomesticExpressBelowThreshold() {
+        let order = Order(destination: .domestic, service: .express, isMember: true, subtotalInDollars: 29.99)
+        #expect(order.shippingFeeInDollars == 10)
+    }
+
+    @Test
+    func memberPaysTenForDomesticExpressAtThreshold() {
+        let order = Order(destination: .domestic, service: .express, isMember: true, subtotalInDollars: 30)
+        #expect(order.shippingFeeInDollars == 10)
+    }
+
+    @Test
+    func nonmemberPaysTenForDomesticExpressBelowThreshold() {
+        let order = Order(destination: .domestic, service: .express, isMember: false, subtotalInDollars: 29.99)
+        #expect(order.shippingFeeInDollars == 10)
+    }
+
+    @Test
+    func nonmemberPaysTenForDomesticExpressAtThreshold() {
+        let order = Order(destination: .domestic, service: .express, isMember: false, subtotalInDollars: 30)
+        #expect(order.shippingFeeInDollars == 10)
+    }
+
+    @Test
+    func memberPaysFifteenForInternationalStandardBelowThreshold() {
+        let order = Order(destination: .international, service: .standard, isMember: true, subtotalInDollars: 29.99)
+        #expect(order.shippingFeeInDollars == 15)
+    }
+
+    @Test
+    func memberPaysFifteenForInternationalStandardAtThreshold() {
+        let order = Order(destination: .international, service: .standard, isMember: true, subtotalInDollars: 30)
+        #expect(order.shippingFeeInDollars == 15)
+    }
+
+    @Test
+    func nonmemberPaysFifteenForInternationalStandardBelowThreshold() {
+        let order = Order(destination: .international, service: .standard, isMember: false, subtotalInDollars: 29.99)
+        #expect(order.shippingFeeInDollars == 15)
+    }
+
+    @Test
+    func nonmemberPaysFifteenForInternationalStandardAtThreshold() {
+        let order = Order(destination: .international, service: .standard, isMember: false, subtotalInDollars: 30)
+        #expect(order.shippingFeeInDollars == 15)
+    }
+
+    @Test
+    func memberPaysTwentyFiveForInternationalExpressBelowThreshold() {
+        let order = Order(destination: .international, service: .express, isMember: true, subtotalInDollars: 29.99)
+        #expect(order.shippingFeeInDollars == 25)
+    }
+
+    @Test
+    func memberPaysTwentyFiveForInternationalExpressAtThreshold() {
+        let order = Order(destination: .international, service: .express, isMember: true, subtotalInDollars: 30)
+        #expect(order.shippingFeeInDollars == 25)
+    }
+
+    @Test
+    func nonmemberPaysTwentyFiveForInternationalExpressBelowThreshold() {
+        let order = Order(destination: .international, service: .express, isMember: false, subtotalInDollars: 29.99)
+        #expect(order.shippingFeeInDollars == 25)
+    }
+
+    @Test
+    func nonmemberPaysTwentyFiveForInternationalExpressAtThreshold() {
+        let order = Order(destination: .international, service: .express, isMember: false, subtotalInDollars: 30)
+        #expect(order.shippingFeeInDollars == 25)
+    }
+}
+```
+
+## Test all 16 combinations with RuleTable
+
+The four international express methods all expect $25. One row can cover all four by accepting either membership status and either subtotal. Grouping the 16 methods this way gives six rules.
+
+| Destination | Service | Member | Subtotal of at least $30 | Expected shipping fee | Combinations |
+| --- | --- | --- | --- | --- | ---: |
+| Domestic | Standard | Yes | Either | $0 | 2 |
+| Domestic | Standard | No | Yes | $0 | 1 |
+| Domestic | Standard | No | No | $5 | 1 |
+| Domestic | Express | Either | Either | $10 | 4 |
+| International | Standard | Either | Either | $15 | 4 |
+| International | Express | Either | Either | $25 | 4 |
+
+Keep the same `Order` and declare the six rules in the `rows:` closure of ``RuleTable``. Each ``RuleColumn`` supplies the inputs to try, and each ``RuleRow`` supplies the expected fee for the orders it matches.
+
+```swift
+import TestDesign
+
+struct ShippingFeeRuleTests {
+    @Test
+    func ordersHaveTheExpectedShippingFees() {
         let columns = RuleColumns {
+            RuleColumn("Destination", values: Destination.allCases)
+            RuleColumn("Service", values: Service.allCases)
             RuleColumn("Member", values: [true, false])
             RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99)
         }
-        let rows: [RuleRow<Decimal, Bool, Bool>] = [
-            .init(.value(true), .any, action: 0),
-            .init(false, true, action: 0),
-            .otherwise(5)
-        ]
         let ruleTable = RuleTable(
-            columns: columns, rows: rows,
+            columns: columns,
+            rows: {
+                RuleRow(.value(.domestic), .value(.standard), true, .any, action: 0)
+                RuleRow(.domestic, .standard, false, true, action: 0)
+                RuleRow(.domestic, .standard, false, false, action: 5)
+                RuleRow(.value(.domestic), .value(.express), .any, .any, action: 10)
+                RuleRow(.value(.international), .value(.standard), .any, .any, action: 15)
+                RuleRow(.value(.international), .value(.express), .any, .any, action: 25)
+            },
             perform: Order.init, expect: \.shippingFeeInDollars
         )
         #verifyRules(ruleTable)
@@ -51,13 +179,11 @@ struct ShippingFeeTests {
 }
 ```
 
-In a rule array, use `.value(...)` for exact matches in a row that also contains `.any`. The first rule uses `.value(true), .any` to match members at both subtotals. A row with only exact matches can use plain values. In the second rule, `true` in the subtotal column selects the value passed to `yes:`, so `perform:` receives $30. `.otherwise(5)` supplies the fee for the remaining combination.
+The row builder infers the column types from `columns:` and collects the six `RuleRow` expressions in declaration order. An exact row accepts enum cases such as `.domestic` directly. In a row with `.any`, wrap each exact enum case in `.value(...)`. The last row covers all four international express orders, and the verifier checks the $25 fee for each one. To reuse an array of rules, pass it to `rows:`.
 
-`Order.init` receives the representative inputs in column order, a `Bool` and a `Decimal`. The `expect:` key path reads the shipping fee from the resulting order. The table compares that fee with the matching row's expected fee using `==`. A mismatch reports both fees.
+`Order.init` receives the destination, service, membership status, and representative subtotal in column order. A `true` in the subtotal column selects the `yes:` value ($30). The `expect:` key path reads the fee from the order, which the table compares with the matching row’s expected fee using `==`. If a method takes those four inputs and returns the fee directly, pass it as `perform:` and use the default comparison.
 
-If a method on an existing instance takes those two arguments and returns the fee, pass it directly as `perform: policy.shippingFeeInDollars`. The default comparison checks the returned fee against the row's outcome using `==`.
-
-`#verifyRules(ruleTable)` validates the rules, then records a Swift Testing expectation for each feasible combination. A failed comparison or thrown error identifies the case, and the remaining combinations still run.
+`#verifyRules(ruleTable)` checks that every combination matches exactly one of the six rows before creating any orders. It then records 16 Swift Testing expectations. A failed comparison reports the case and both fees, and the remaining combinations still run.
 
 ## Pass an operator
 
@@ -125,11 +251,11 @@ func catalogSearchReturnsTheExpectedNumberOfTitles() async {
 
 ## Pass a column array
 
-When the column values and representative inputs share the same types, pass a Swift array directly. Here both columns describe yes/no answers, so the operation receives a `[Bool]` in column order. A ``RuleArrayRow`` supplies an array of matches, and validation checks its width before the first case.
+When the column values and representative inputs share the same types, pass a Swift array directly. For domestic standard shipping, only membership and the subtotal threshold affect the fee. These two columns use yes/no answers, so the operation receives a `[Bool]` in column order. A ``RuleArrayRow`` supplies an array of matches, and validation checks its width before the first case.
 
 ```swift
 @Test
-func eitherConditionQualifiesForFreeShipping() {
+func eitherConditionQualifiesForFreeDomesticStandardShipping() {
     let ruleTable = RuleTable(
         columns: ["Member", "Meets free shipping threshold"].map {
             RuleColumn($0, values: [true, false])
@@ -148,32 +274,39 @@ func eitherConditionQualifiesForFreeShipping() {
 
 ## Classify existing inputs
 
-If you already have orders, create a ``DecisionTable`` and use a ``DecisionCondition`` for each property or predicate that determines the fee. This test uses the same rules to check four orders in the order supplied.
+If you already have orders, create a ``DecisionTable`` and use a ``DecisionCondition`` for each property or predicate that determines the fee. Declare the same six shipping rules in the table's builder to check the orders in the order supplied.
 
 ```swift
 @Test
 func eachOrderReceivesTheFeeForItsMatchingRule() {
     let table = DecisionTable<Order, Decimal>(
+        DecisionCondition("Destination", \Order.destination),
+        DecisionCondition("Service", \Order.service),
         DecisionCondition("Member", \Order.isMember),
         DecisionCondition("Subtotal of at least $30", isSatisfiedBy: { $0.subtotalInDollars >= 30 })
     ) {
-        RuleRow(true, .any, action: 0)
-        RuleRow(false, true, action: 0)
-        RuleRow.otherwise(5)
+        RuleRow(.value(.domestic), .value(.standard), .value(true), .any, action: 0)
+        RuleRow(.domestic, .standard, false, true, action: 0)
+        RuleRow(.domestic, .standard, false, false, action: 5)
+        RuleRow(.value(.domestic), .value(.express), .any, .any, action: 10)
+        RuleRow(.value(.international), .value(.standard), .any, .any, action: 15)
+        RuleRow(.value(.international), .value(.express), .any, .any, action: 25)
     }
 
     let orders = [
-        Order(isMember: false, subtotalInDollars: 1),
-        Order(isMember: false, subtotalInDollars: 29.99),
-        Order(isMember: false, subtotalInDollars: 30),
-        Order(isMember: true, subtotalInDollars: 29.99)
+        Order(destination: .domestic, service: .standard, isMember: true, subtotalInDollars: 12),
+        Order(destination: .domestic, service: .standard, isMember: false, subtotalInDollars: 45),
+        Order(destination: .domestic, service: .standard, isMember: false, subtotalInDollars: 18),
+        Order(destination: .domestic, service: .express, isMember: false, subtotalInDollars: 22),
+        Order(destination: .international, service: .standard, isMember: false, subtotalInDollars: 37),
+        Order(destination: .international, service: .express, isMember: true, subtotalInDollars: 55)
     ]
     let ruleTable = RuleTable(table, inputs: orders, perform: \.shippingFeeInDollars)
     #verifyRules(ruleTable)
 }
 ```
 
-The macro compares each order's shipping fee with the outcome of its matching rule. Provide at least one input for each rule that supplies an outcome for a feasible combination. One member order covers the first rule. The two distinct nonmember orders below the threshold both exercise the fallback. Duplicate inputs and inputs that match an infeasible rule cause validation to fail before calculating any fees.
+The generated test exercises all 16 representative combinations. Here the macro checks the six supplied orders, one per rule. A nonmember's $45 domestic standard order exercises the same rule as the $30 boundary case. Duplicate inputs, uncovered rules that supply an outcome, and inputs that match an infeasible rule cause validation to fail before calculating any fees.
 
 ## Diagnose gaps and overlaps
 
