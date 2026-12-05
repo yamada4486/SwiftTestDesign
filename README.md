@@ -37,31 +37,37 @@ import Foundation
 import TestDesign
 import Testing
 
-private func shippingFeeInDollars(isMember: Bool, subtotalInDollars: Decimal) -> Decimal {
-    isMember || subtotalInDollars >= 30 ? 0 : 5
+private struct ShippingPolicy {
+    let standardFeeInDollars: Decimal
+
+    func shippingFeeInDollars(isMember: Bool, subtotalInDollars: Decimal) -> Decimal {
+        isMember || subtotalInDollars >= 30 ? 0 : standardFeeInDollars
+    }
 }
 
 @Test
 func membersAndOrdersAtOrAboveTheThresholdShipFree() {
-    let ruleTable = RuleTable(
-        columns: RuleColumns {
-            RuleColumn("Member", values: [true, false])
-            RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99)
-        },
-        rows: [
-            .init(.value(true), .any, action: 0),
-            .init(false, true, action: 0),
-            .otherwise(5)
-        ]
-    ) { isMember, subtotalInDollars in
-        shippingFeeInDollars(isMember: isMember, subtotalInDollars: subtotalInDollars)
+    let columns = RuleColumns {
+        RuleColumn("Member", values: [true, false])
+        RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99)
     }
+    let rows: [RuleRow<Decimal, Bool, Bool>] = [
+        .init(.value(true), .any, action: 0),
+        .init(false, true, action: 0),
+        .otherwise(5)
+    ]
+    let policy = ShippingPolicy(standardFeeInDollars: 5)
+    let ruleTable = RuleTable(columns: columns, rows: rows, perform: policy.shippingFeeInDollars)
 
     #verifyRules(ruleTable)
 }
 ```
 
-The first row gives members free shipping at either subtotal. The second gives nonmembers free shipping at the threshold. A nonmember with a $29.99 subtotal pays $5 for shipping. The macro compares the actual and expected fee for each of the four combinations. A failing expectation identifies the case and both fees. Gaps or overlapping rules are reported before calculating any fees. `RuleTable` also accepts an existing Swift array of columns when all columns have the same value and input types. [Testing decision rules](Sources/TestDesign/TestDesign.docc/TestingRules.md)
+The method takes a `Bool` and a `Decimal` in column order, so you can pass `policy.shippingFeeInDollars` directly to `perform:`. If those inputs initialize an order with a computed shipping fee, use `perform: Order.init, expect: \.shippingFeeInDollars` to compare that property with each row's expected fee. The key-path form of `expect:` was added after `0.2.0`.
+
+The first row gives members free shipping at either subtotal. The second gives nonmembers free shipping at the threshold. A nonmember with a $29.99 subtotal pays $5 for shipping. The macro compares the actual and expected fee for each of the four combinations. A failing expectation identifies the case and both fees. Gaps or overlapping rules are reported before calculating any fees. `RuleTable` also accepts an existing Swift array of columns when all columns have the same value and input types.
+
+The decision-rule guide also shows how to [pass a binary operator](Sources/TestDesign/TestDesign.docc/TestingRules.md#pass-an-operator), [compare with a tolerance](Sources/TestDesign/TestDesign.docc/TestingRules.md#compare-with-a-tolerance), and [check a property of an async result](Sources/TestDesign/TestDesign.docc/TestingRules.md#check-a-property-of-an-asynchronous-result).
 
 For a table with just one column, see how a song preview handles tracks lasting 29, 30, or 31 seconds with a 30-second limit. [Shipping fee test](Tests/TestDesignTests/DecisionTable/ShippingFeeTests.swift) · [Audio preview test](Tests/TestDesignTests/DecisionTable/AudioPreviewTests.swift)
 

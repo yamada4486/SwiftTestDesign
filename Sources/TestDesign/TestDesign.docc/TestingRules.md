@@ -33,19 +33,19 @@ private struct Order: Hashable, Sendable {
 struct ShippingFeeTests {
     @Test
     func shippingFeesCoverBothSidesOfTheThreshold() {
-        let ruleTable = RuleTable(
-            columns: RuleColumns {
-                RuleColumn("Member", values: [true, false])
-                RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99)
-            },
-            rows: [
-                .init(.value(true), .any, action: 0),
-                .init(false, true, action: 0),
-                .otherwise(5)
-            ]
-        ) { member, subtotal in
-            Order(isMember: member, subtotalInDollars: subtotal).shippingFeeInDollars
+        let columns = RuleColumns {
+            RuleColumn("Member", values: [true, false])
+            RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99)
         }
+        let rows: [RuleRow<Decimal, Bool, Bool>] = [
+            .init(.value(true), .any, action: 0),
+            .init(false, true, action: 0),
+            .otherwise(5)
+        ]
+        let ruleTable = RuleTable(
+            columns: columns, rows: rows,
+            perform: Order.init, expect: \.shippingFeeInDollars
+        )
         #verifyRules(ruleTable)
     }
 }
@@ -53,11 +53,75 @@ struct ShippingFeeTests {
 
 In a rule array, use `.value(...)` for exact matches in a row that also contains `.any`. The first rule uses `.value(true), .any` to match members at both subtotals. A row with only exact matches can use plain values. In the second rule, `true` in the subtotal column selects the value passed to `yes:`, so `perform:` receives $30. `.otherwise(5)` supplies the fee for the remaining combination.
 
-`#verifyRules(ruleTable)` validates the rules, then records a Swift Testing expectation for each feasible combination. Each failure identifies the inputs, expected fee, and actual fee or thrown error. The remaining combinations still run.
+`Order.init` receives the representative inputs in column order, a `Bool` and a `Decimal`. The `expect:` key path reads the shipping fee from the resulting order. The table compares that fee with the matching row's expected fee using `==`. A mismatch reports both fees.
 
-By default the macro compares the operation's result with the rule's outcome using `==`. If the operation returns a shipping quote, compare its fee with the rule's expected amount by passing `expect: { quote, expectedFee in quote.fee == expectedFee }` to the table initializer. This lets the actual and expected values have different types. Returning `false` or throwing records a failure for that case.
+If a method on an existing instance takes those two arguments and returns the fee, pass it directly as `perform: policy.shippingFeeInDollars`. The default comparison checks the returned fee against the row's outcome using `==`.
 
-For an asynchronous operation, pass the same `columns:` and `rows:` arguments to ``AsyncRuleTable``. Call `await #verifyRules(ruleTable)` to await each result before starting the next case.
+`#verifyRules(ruleTable)` validates the rules, then records a Swift Testing expectation for each feasible combination. A failed comparison or thrown error identifies the case, and the remaining combinations still run.
+
+## Pass an operator
+
+A two-column table can pass its inputs directly to a binary operator. Here `>=` checks whether the available seats cover the request. Equality accepts a booking for the last seat.
+
+```swift
+@Test
+func bookingsFitTheAvailableSeats() {
+    let columns = RuleColumns {
+        RuleColumn("Available seats", values: [1, 2])
+        RuleColumn("Requested seats", values: [1, 2])
+    }
+    let table = RuleTable(
+        columns: columns,
+        rows: [.init(1, 2, action: false), .otherwise(true)],
+        perform: >=
+    )
+    #verifyRules(table)
+}
+```
+
+## Compare with a tolerance
+
+Suppose a square's side length is specified to the nearest centimeter. Pass `sqrt` to compute the length in meters and use `expect:` to accept a difference of up to half a centimeter.
+
+```swift
+@Test
+func sideLengthsMatchToTheNearestCentimeter() {
+    let columns = RuleColumns(RuleColumn("Area in square meters", values: [2.0, 9.0]))
+    let table = RuleTable(
+        columns: columns,
+        rows: [.init(2.0, action: 1.41), .init(9.0, action: 3.00)],
+        perform: sqrt,
+        expect: { actual, expected in abs(actual - expected) <= 0.005 }
+    )
+    #verifyRules(table)
+}
+```
+
+## Check a property of an asynchronous result
+
+Pass an async method on an instance to ``AsyncRuleTable``. The catalog returns titles, and the rows specify how many should match. The table awaits each search and compares the array's `count` before starting the next search.
+
+```swift
+private actor BookCatalog {
+    let titles = ["Swift Basics", "Swift Testing", "SQL Basics"]
+
+    func search(prefix: String) async -> [String] {
+        titles.filter { $0.hasPrefix(prefix) }
+    }
+}
+
+@Test
+func catalogSearchReturnsTheExpectedNumberOfTitles() async {
+    let catalog = BookCatalog()
+    let columns = RuleColumns(RuleColumn("Title prefix", values: ["Swift", "SQL", "Rust"]))
+    let table = AsyncRuleTable(
+        columns: columns,
+        rows: [.init("Swift", action: 2), .init("SQL", action: 1), .otherwise(0)],
+        perform: catalog.search, expect: \.count
+    )
+    await #verifyRules(table)
+}
+```
 
 ## Pass a column array
 
@@ -104,9 +168,7 @@ func eachOrderReceivesTheFeeForItsMatchingRule() {
         Order(isMember: false, subtotalInDollars: 30),
         Order(isMember: true, subtotalInDollars: 29.99)
     ]
-    let ruleTable = RuleTable(table, inputs: orders) { order in
-        order.shippingFeeInDollars
-    }
+    let ruleTable = RuleTable(table, inputs: orders, perform: \.shippingFeeInDollars)
     #verifyRules(ruleTable)
 }
 ```

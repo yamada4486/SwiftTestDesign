@@ -1,8 +1,9 @@
 /// A decision table and the operation to run for each feasible case.
 ///
 /// Pass the table to `#verifyRules` to record one Swift Testing expectation per case.
-/// The default comparison uses `==`. Supply `expect:` to compare other types
-/// or to define what counts as a match. Returning `false` or throwing fails the case.
+/// The default comparison uses `==`. Pass a key path to `expect:` to compare a
+/// property of the result, or a closure to define what counts as a match.
+/// Returning `false` or throwing from the closure fails the case.
 public struct RuleTable {
     private let run: ((Bool, String) -> Void) -> Void
 
@@ -13,6 +14,18 @@ public struct RuleTable {
         perform: @escaping (repeat each Input) throws -> Outcome
     ) {
         self.init(columns: columns, rows: rows, perform: perform, expect: { $0 == $1 })
+    }
+
+    /// Compares the selected property of each result with the matching row's outcome using `==`.
+    public init<each Input, each Value, Actual, Outcome: Equatable & Sendable>(
+        columns: RuleColumns<(repeat each Input), repeat each Value>,
+        rows: [RuleRow<Outcome, repeat each Value>],
+        perform: @escaping (repeat each Input) throws -> Actual,
+        expect: KeyPath<Actual, Outcome>
+    ) {
+        self.init(columns: columns, rows: rows) { (inputs: repeat each Input) in
+            try perform(repeat each inputs)[keyPath: expect]
+        }
     }
 
     /// Uses typed columns and rule rows, passing one representative input per column to `perform`.
@@ -37,6 +50,19 @@ public struct RuleTable {
         self.init(columns: columns, rows: rows, perform: perform, expect: { $0 == $1 })
     }
 
+    /// Passes the column inputs as an array to `perform`.
+    /// Compares the property at `expect` with the matching row's outcome using `==`.
+    public init<Value, Input, Actual, Outcome: Equatable & Sendable>(
+        columns: [RuleColumn<Value, Input>],
+        rows: [RuleArrayRow<Value, Outcome>],
+        perform: @escaping ([Input]) throws -> Actual,
+        expect: KeyPath<Actual, Outcome>
+    ) {
+        self.init(columns: columns, rows: rows) { inputs in
+            try perform(inputs)[keyPath: expect]
+        }
+    }
+
     /// Uses a homogeneous column array and rule rows, passing inputs to `perform` in column order.
     /// Calls `expect` with the operation's result and the matching row's expected outcome.
     public init<Value, Input, Actual, Outcome: Sendable>(
@@ -54,6 +80,17 @@ public struct RuleTable {
         perform: @escaping (Input) throws -> Outcome
     ) {
         self.init(table, inputs: inputs, perform: perform, expect: { $0 == $1 })
+    }
+
+    /// Compares the selected property of the result for each supplied input with its row's outcome using `==`.
+    public init<Input, Actual, Outcome: Equatable & Sendable>(
+        _ table: DecisionTable<Input, Outcome>, inputs: [Input],
+        perform: @escaping (Input) throws -> Actual,
+        expect: KeyPath<Actual, Outcome>
+    ) {
+        self.init(table, inputs: inputs) { input in
+            try perform(input)[keyPath: expect]
+        }
     }
 
     /// Classifies the supplied input array and checks rule coverage before running the operation.
@@ -105,6 +142,8 @@ public struct RuleTable {
 ///
 /// Each case awaits its operation and any custom `expect:` comparison before starting
 /// the next case. Returning `false` or throwing records a failure at the macro invocation.
+/// A key path passed to `expect:` must be sendable. Use an isolated comparison
+/// closure for a property that must be read on a specific actor.
 public struct AsyncRuleTable {
     private let run: nonisolated(nonsending) ((Bool, String) -> Void) async -> Void
 
@@ -115,6 +154,18 @@ public struct AsyncRuleTable {
         perform: @escaping @isolated(any) (repeat each Input) async throws -> Outcome
     ) {
         self.init(columns: columns, rows: rows, perform: perform, expect: { $0 == $1 })
+    }
+
+    /// Awaits each result and compares its selected property with the matching row's outcome using `==`.
+    public init<each Input, each Value, Actual: Sendable, Outcome: Equatable & Sendable>(
+        columns: RuleColumns<(repeat each Input), repeat each Value>,
+        rows: [RuleRow<Outcome, repeat each Value>],
+        perform: @escaping @isolated(any) (repeat each Input) async throws -> Actual,
+        expect: KeyPath<Actual, Outcome> & Sendable
+    ) {
+        self.init(columns: columns, rows: rows) { (inputs: repeat each Input) in
+            try await perform(repeat each inputs)[keyPath: expect]
+        }
     }
 
     /// Uses typed columns and rule rows, passing one representative input per column to `perform`.
@@ -139,6 +190,19 @@ public struct AsyncRuleTable {
         self.init(columns: columns, rows: rows, perform: perform, expect: { $0 == $1 })
     }
 
+    /// Passes the column inputs as an array to `perform` and awaits its result.
+    /// Compares the property at `expect` with the matching row's outcome using `==`.
+    public init<Value, Input, Actual: Sendable, Outcome: Equatable & Sendable>(
+        columns: [RuleColumn<Value, Input>],
+        rows: [RuleArrayRow<Value, Outcome>],
+        perform: @escaping @isolated(any) ([Input]) async throws -> Actual,
+        expect: KeyPath<Actual, Outcome> & Sendable
+    ) {
+        self.init(columns: columns, rows: rows) { inputs in
+            try await perform(inputs)[keyPath: expect]
+        }
+    }
+
     /// Uses a homogeneous column array and rule rows, passing inputs to `perform` in column order.
     /// Calls `expect` with the operation's result and the matching row's expected outcome.
     public init<Value, Input, Actual: Sendable, Outcome: Sendable>(
@@ -156,6 +220,17 @@ public struct AsyncRuleTable {
         perform: @escaping @isolated(any) (Input) async throws -> Outcome
     ) {
         self.init(table, inputs: inputs, perform: perform, expect: { $0 == $1 })
+    }
+
+    /// Awaits the result for each supplied input and compares its selected property with its row's outcome using `==`.
+    public init<Input, Actual: Sendable, Outcome: Equatable & Sendable>(
+        _ table: DecisionTable<Input, Outcome>, inputs: [Input],
+        perform: @escaping @isolated(any) (Input) async throws -> Actual,
+        expect: KeyPath<Actual, Outcome> & Sendable
+    ) {
+        self.init(table, inputs: inputs) { input in
+            try await perform(input)[keyPath: expect]
+        }
     }
 
     /// Classifies the supplied input array and checks rule coverage before running the operation.
