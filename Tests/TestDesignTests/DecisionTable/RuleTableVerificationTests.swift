@@ -30,7 +30,7 @@ struct RuleTableVerificationTests {
     @Test
     func comparesTheProjectedAsyncResultAfterAnOperationThrows() async throws {
         let columns = [RuleColumn("Length", values: [1, 2, 3])]
-        let table = AsyncRuleTable(columns: columns, rows: [.otherwise(3)], perform: { inputs in
+        let table = RuleTable(columns: columns, rows: [.otherwise(3)], perform: { inputs in
             await Task.yield()
             if inputs == [1] { throw SampleError.unavailable }
             return String(repeating: "x", count: inputs[0])
@@ -87,7 +87,7 @@ struct RuleTableVerificationTests {
             RuleRow.otherwise(false)
         }
         var calls: [Int] = []
-        let ruleTable = AsyncRuleTable(table, inputs: [3, 1, 2]) { value in
+        let ruleTable = RuleTable(table, inputs: [3, 1, 2]) { value in
             await Task.yield()
             MainActor.preconditionIsolated()
             calls.append(value)

@@ -1,6 +1,6 @@
 /// The ordered columns and representative inputs shared by one or more decision rule sets.
 ///
-/// Pass the columns and their rows to ``RuleTable`` or ``AsyncRuleTable``.
+/// Pass the columns and their rows to ``RuleTable``.
 /// Each rule takes one value per column. The operation receives the corresponding
 /// representative inputs in the same order.
 public struct RuleColumns<Inputs: Sendable, each Value: Hashable & Sendable>: Sendable {

@@ -30,7 +30,8 @@ struct VerifyRulesTests {
     func overlappingRulesFailBeforeRunningAnAsyncOperation() async {
         let columns = RuleColumns(RuleColumn("Books", yes: 2, no: 0))
         var calls: [Int] = []
-        let table = AsyncRuleTable(columns: columns, rows: [.init(true, action: true), .init(true, action: false), .otherwise(false)]) { count in
+        let table = RuleTable(columns: columns, rows: [.init(true, action: true), .init(true, action: false), .otherwise(false)]) { count in
+            await Task.yield()
             calls.append(count)
             return count > 0
         }
@@ -78,12 +79,32 @@ struct VerifyRulesTests {
 
     @Test
     @MainActor
+    func awaitsAnAsyncComparisonForASynchronousOperation() async {
+        let columns = RuleColumns(RuleColumn("Count", values: [1, 2]))
+        let double: (Int) -> Int = { $0 * 2 }
+        var compared: [Int] = []
+        let table = RuleTable(
+            columns: columns,
+            rows: [.init(1, action: 2), .otherwise(4)],
+            perform: double
+        ) { actual, expected in
+            await Task.yield()
+            compared.append(actual)
+            return actual == expected
+        }
+
+        await #verifyRules(table)
+        #expect(compared == [2, 4])
+    }
+
+    @Test
+    @MainActor
     func asyncChecksRunOnTheCallingActorAndContinueAfterErrors() async {
         enum Failure: Error { case operation, verification }
 
         let columns = RuleColumns(RuleColumn("Books", values: [1, 2, 3]))
         var calls: [String] = []
-        let table = AsyncRuleTable(columns: columns, rows: [.otherwise(3)]) { count in
+        let table = RuleTable(columns: columns, rows: [.otherwise(3)]) { count in
             await Task.yield()
             MainActor.preconditionIsolated()
             calls.append("perform \(count)")

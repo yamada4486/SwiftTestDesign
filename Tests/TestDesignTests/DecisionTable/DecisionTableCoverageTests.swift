@@ -26,7 +26,7 @@ struct DecisionTableCoverageTests {
 
         let inputs = [3, -1, 0, -2, 1]
         var verified: [Int] = []
-        let ruleTable = AsyncRuleTable(table, inputs: inputs) { number in
+        let ruleTable = RuleTable(table, inputs: inputs) { number in
             await Task.yield()
             verified.append(number)
             if number < 0 { return "Negative" }

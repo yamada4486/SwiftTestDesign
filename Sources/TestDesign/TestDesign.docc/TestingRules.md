@@ -99,7 +99,7 @@ func sideLengthsMatchToTheNearestCentimeter() {
 
 ## Check a property of an asynchronous result
 
-Pass an async method on an instance to ``AsyncRuleTable``. The catalog returns titles, and the rows specify how many should match. The table awaits each search and compares the array's `count` before starting the next search.
+Pass an async method to ``RuleTable`` and call `await #verifyRules(table)`. The catalog returns titles, and the rows specify how many should match. The table awaits each search and compares the array's `count` before starting the next search.
 
 ```swift
 private actor BookCatalog {
@@ -114,7 +114,7 @@ private actor BookCatalog {
 func catalogSearchReturnsTheExpectedNumberOfTitles() async {
     let catalog = BookCatalog()
     let columns = RuleColumns(RuleColumn("Title prefix", values: ["Swift", "SQL", "Rust"]))
-    let table = AsyncRuleTable(
+    let table = RuleTable(
         columns: columns,
         rows: [.init("Swift", action: 2), .init("SQL", action: 1), .otherwise(0)],
         perform: catalog.search, expect: \.count

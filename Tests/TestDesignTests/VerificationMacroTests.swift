@@ -85,7 +85,7 @@ struct VerificationMacroTests {
     }
 }
 
-private extension RuleTable {
+private extension RuleTable where Execution == SynchronousRuleExecution {
     static var shipping: Self {
         let columns = RuleColumns { RuleColumn("Member", values: [true, false]) }
         return Self(columns: columns, rows: [.init(true, action: 0), .otherwise(5)]) { $0 ? 0 : 5 }

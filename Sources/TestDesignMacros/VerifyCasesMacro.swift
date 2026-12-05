@@ -6,7 +6,7 @@ import SwiftSyntaxMacros
 @main
 struct TestDesignPlugin: CompilerPlugin {
     let providingMacros: [Macro.Type] = [
-        VerifyRulesMacro.self, VerifyAsyncRulesMacro.self,
+        VerifyRulesMacro.self,
         VerifyTransitionsMacro.self, VerifyAsyncTransitionsMacro.self
     ]
 }
@@ -17,10 +17,6 @@ protocol VerifyCasesMacro: ExpressionMacro {
 
 enum VerifyRulesMacro: VerifyCasesMacro {
     static let tableType: TypeSyntax = "TestDesign::RuleTable"
-}
-
-enum VerifyAsyncRulesMacro: VerifyCasesMacro {
-    static let tableType: TypeSyntax = "TestDesign::AsyncRuleTable"
 }
 
 enum VerifyTransitionsMacro: VerifyCasesMacro {

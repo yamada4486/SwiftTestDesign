@@ -49,7 +49,7 @@ struct RuleTableTests {
     func passesMappedRepresentativeInputsToTheAsyncOperation() async {
         let readings = Readings()
         let columns = RuleColumns(RuleColumn("Length (m)", values: [1, 2, 3]) { $0 * 100 })
-        let table = AsyncRuleTable(columns: columns, rows: [.init(1, action: 100), .init(2, action: 200), .init(3, action: 300)]) { centimeters in
+        let table = RuleTable(columns: columns, rows: [.init(1, action: 100), .init(2, action: 200), .init(3, action: 300)]) { centimeters in
             await readings.record(centimeters)
         }
         await #verifyRules(table)

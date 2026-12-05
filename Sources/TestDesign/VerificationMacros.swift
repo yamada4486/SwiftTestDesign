@@ -3,12 +3,9 @@
 /// Import `Testing` in the test file. A failed case reports its input and
 /// outcome at this macro invocation. An invalid table produces one failure before
 /// the operation runs. A failed comparison or thrown operation error affects only its case.
+/// Use `await #verifyRules(table)` when the operation or comparison is asynchronous.
 @freestanding(expression)
-public macro verifyRules(_ table: RuleTable) = #externalMacro(module: "TestDesignMacros", type: "VerifyRulesMacro")
-
-/// Awaits each feasible rule case in order and records its result at this macro invocation.
-@freestanding(expression)
-public macro verifyRules(_ table: AsyncRuleTable) = #externalMacro(module: "TestDesignMacros", type: "VerifyAsyncRulesMacro")
+public macro verifyRules<Execution>(_ table: RuleTable<Execution>) = #externalMacro(module: "TestDesignMacros", type: "VerifyRulesMacro")
 
 /// Checks a transition table and records a Swift Testing expectation for each cell.
 ///

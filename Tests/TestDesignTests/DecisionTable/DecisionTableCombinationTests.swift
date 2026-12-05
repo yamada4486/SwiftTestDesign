@@ -17,7 +17,7 @@ struct DecisionTableCombinationTests {
             RuleColumn("Priority", values: [true, false])
             RuleColumn("Destination", values: Destination.allCases)
         }
-        let table = AsyncRuleTable(columns: columns, rows: [
+        let table = RuleTable(columns: columns, rows: [
             .init(true, .local, action: 100),
             .init(true, .island, infeasibleBecause: "Priority delivery is unavailable for island destinations."),
             .init(false, .island, action: 200),

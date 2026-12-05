@@ -1,12 +1,25 @@
+/// The verification function stored by a rule table with synchronous operations.
+public typealias SynchronousRuleExecution = ((_ passed: Bool, _ detail: String) -> Void) -> Void
+
+/// The verification function stored by a rule table with asynchronous operations.
+public typealias AsynchronousRuleExecution = nonisolated(nonsending) ((_ passed: Bool, _ detail: String) -> Void) async -> Void
+
 /// A decision table and the operation to run for each feasible case.
 ///
 /// Pass the table to `#verifyRules` to record one Swift Testing expectation per case.
 /// The default comparison uses `==`. Pass a key path to `expect:` to compare a
 /// property of the result, or a closure to define what counts as a match.
 /// Returning `false` or throwing from the closure fails the case.
-public struct RuleTable {
-    private let run: ((Bool, String) -> Void) -> Void
+///
+/// When `perform:` or `expect:` is asynchronous, use `await #verifyRules(table)`.
+/// Each case finishes its operation and comparison before the next case starts.
+/// For an asynchronous operation, pass a sendable key path or use an isolated
+/// comparison closure to read an actor-isolated property.
+public struct RuleTable<Execution> {
+    private let run: Execution
+}
 
+extension RuleTable where Execution == SynchronousRuleExecution {
     /// Uses typed columns and rule rows, passing one representative input per column to `perform`.
     public init<each Input, each Value, Outcome: Equatable & Sendable>(
         columns: RuleColumns<(repeat each Input), repeat each Value>,
@@ -138,15 +151,7 @@ public struct RuleTable {
     }
 }
 
-/// An asynchronous decision table. Use `await #verifyRules(table)` to check its cases in order.
-///
-/// Each case awaits its operation and any custom `expect:` comparison before starting
-/// the next case. Returning `false` or throwing records a failure at the macro invocation.
-/// A key path passed to `expect:` must be sendable. Use an isolated comparison
-/// closure for a property that must be read on a specific actor.
-public struct AsyncRuleTable {
-    private let run: nonisolated(nonsending) ((Bool, String) -> Void) async -> Void
-
+extension RuleTable where Execution == AsynchronousRuleExecution {
     /// Uses typed columns and rule rows, passing one representative input per column to `perform`.
     public init<each Input, each Value, Outcome: Equatable & Sendable>(
         columns: RuleColumns<(repeat each Input), repeat each Value>,
@@ -277,6 +282,9 @@ public struct AsyncRuleTable {
         await run(report)
     }
 }
+
+/// A rule table with asynchronous verification, also constructible with `RuleTable(...)`.
+public typealias AsyncRuleTable = RuleTable<AsynchronousRuleExecution>
 
 private extension DecisionCase {
     var context: String {
