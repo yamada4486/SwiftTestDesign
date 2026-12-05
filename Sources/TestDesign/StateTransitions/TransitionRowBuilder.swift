@@ -1,3 +1,10 @@
+//
+//  TransitionRowBuilder.swift
+//  SwiftTestDesign
+//
+//  Created by yamada4486 on 2026/12/05.
+//
+
 /// Collects the ``TransitionState`` or ``TransitionEvent`` declarations in a state transition table.
 @resultBuilder
 public enum TransitionRowBuilder<Row> {

@@ -1,3 +1,10 @@
+//
+//  VerifyCasesMacro.swift
+//  SwiftTestDesign
+//
+//  Created by yamada4486 on 2026/12/05.
+//
+
 import SwiftCompilerPlugin
 import SwiftSyntax
 import SwiftSyntaxBuilder

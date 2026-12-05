@@ -1,3 +1,10 @@
+//
+//  RuleTable.swift
+//  SwiftTestDesign
+//
+//  Created by yamada4486 on 2026/12/05.
+//
+
 /// A decision table and the operation to run for each feasible case.
 ///
 /// Pass the table to `#verifyRules` to record one Swift Testing expectation per case.

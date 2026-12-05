@@ -1,3 +1,10 @@
+//
+//  TransitionTableDefinition.swift
+//  SwiftTestDesign
+//
+//  Created by yamada4486 on 2026/12/05.
+//
+
 /// An edge in a transition table, labeled with the event that triggers it.
 public struct TransitionEvent<EventID, StateID: Equatable> {
     let source: RuleMatch<StateID>

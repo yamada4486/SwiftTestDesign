@@ -1,3 +1,10 @@
+//
+//  TransitionStates.swift
+//  SwiftTestDesign
+//
+//  Created by yamada4486 on 2026/12/05.
+//
+
 /// A named observation of a test subject, shared by every state in a transition table.
 public struct TransitionField<Subject, Value: Equatable> {
     fileprivate let name: String

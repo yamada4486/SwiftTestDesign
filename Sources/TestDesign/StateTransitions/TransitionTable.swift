@@ -1,3 +1,10 @@
+//
+//  TransitionTable.swift
+//  SwiftTestDesign
+//
+//  Created by yamada4486 on 2026/12/05.
+//
+
 /// A ``TransitionTableDefinition`` bound to the subject factory and event handler under test.
 ///
 /// Pass this value to `#verifyTransitions` to record one expectation for each

@@ -1,3 +1,10 @@
+//
+//  VerificationMacros.swift
+//  SwiftTestDesign
+//
+//  Created by yamada4486 on 2026/12/05.
+//
+
 /// Checks a rule table and records a Swift Testing expectation for each case.
 ///
 /// Import `Testing` in the test file. A failed case reports its input and

@@ -1,3 +1,10 @@
+//
+//  AudioPreviewTests.swift
+//  SwiftTestDesign
+//
+//  Created by yamada4486 on 2026/12/03.
+//
+
 import TestDesign
 import Testing
 

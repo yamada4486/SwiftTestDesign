@@ -1,3 +1,10 @@
+//
+//  RuleColumns.swift
+//  SwiftTestDesign
+//
+//  Created by yamada4486 on 2026/12/05.
+//
+
 /// The ordered columns and representative inputs shared by one or more decision rule sets.
 ///
 /// Pass the columns and their rows to ``RuleTable``.

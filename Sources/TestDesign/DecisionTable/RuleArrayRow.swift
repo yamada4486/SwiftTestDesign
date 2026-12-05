@@ -1,3 +1,10 @@
+//
+//  RuleArrayRow.swift
+//  SwiftTestDesign
+//
+//  Created by yamada4486 on 2026/12/05.
+//
+
 /// A positional rule for columns supplied as a Swift array of a single column type.
 ///
 /// The number of entries is checked against the number of columns before execution.
