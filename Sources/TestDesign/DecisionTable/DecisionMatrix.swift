@@ -5,11 +5,17 @@
 //  Created by yamada4486 on 2026/12/03.
 //
 
+struct DecisionCase<Inputs, Outcome> {
+    let inputs: Inputs
+    let expected: Outcome
+    let describe: () -> String
+}
+
 struct DecisionMatrix<Outcome: Sendable>: Sendable {
-    private let conditions: [any ConditionDomain]
+    private let conditions: [any DecisionConditionDomain]
     private let rules: [RuleSpecification<Outcome>]
 
-    init(conditions: [any ConditionDomain], rules: [RuleSpecification<Outcome>]) {
+    init(conditions: [any DecisionConditionDomain], rules: [RuleSpecification<Outcome>]) {
         self.conditions = conditions
         self.rules = rules
     }
@@ -18,15 +24,17 @@ struct DecisionMatrix<Outcome: Sendable>: Sendable {
         try visitCombinations(matching: rulePatterns(), expandingWildcards: false) { _, _, _ in }
     }
 
-    func mapCombinations<Result>(_ transform: ([Int], Outcome) -> Result) throws -> [Result] {
-        var results: [Result] = []
-        try visitCombinations(matching: rulePatterns(), expandingWildcards: true) { indices, _, outcome in
-            results.append(transform(indices, outcome))
+    func cases<Inputs>(inputsAt: ([Int]) -> Inputs) throws -> [DecisionCase<Inputs, Outcome>] {
+        var cases: [DecisionCase<Inputs, Outcome>] = []
+        try visitCombinations(matching: rulePatterns(), expandingWildcards: true) { indices, rule, outcome in
+            cases.append(DecisionCase(inputs: inputsAt(indices), expected: outcome) {
+                caseDescription(indices, rule: rule)
+            })
         }
-        return results
+        return try requireDecisionRows(cases)
     }
 
-    func rows<Input: Hashable>(for inputs: [Input], classify: (Input) throws -> [Int]) throws -> [(Input, Outcome)] {
+    func rows<Input: Hashable>(for inputs: [Input], classify: (Input) throws -> [Int]) throws -> [DecisionCase<Input, Outcome>] {
         let patterns = try rulePatterns()
         var untestedRules = Set<Int>()
         try visitCombinations(matching: patterns, expandingWildcards: false) { _, rule, _ in
@@ -43,7 +51,7 @@ struct DecisionMatrix<Outcome: Sendable>: Sendable {
             switch disposition {
             case let .outcome(outcome), let .otherwise(outcome):
                 untestedRules.remove(index)
-                return (input, outcome)
+                return DecisionCase(inputs: input, expected: outcome) { caseDescription(combination, rule: index) }
             case let .infeasible(reason):
                 throw TestDesignError("Input \(input) matches infeasible rule \(name) (\(description(of: combination))). \(reason)")
             case let .unresolved(question):
@@ -53,19 +61,23 @@ struct DecisionMatrix<Outcome: Sendable>: Sendable {
         if let index = untestedRules.min() {
             throw TestDesignError("No test input matches rule \(ruleName(at: index)) (\(description(of: patterns[index]))).")
         }
-        return rows
+        return try requireDecisionRows(rows)
     }
 }
 
 extension DecisionMatrix {
-    init<each Value>(_ conditions: repeat ConditionValues<each Value>, rules: [Rule<Outcome, repeat each Value>]) {
-        var domains: [any ConditionDomain] = []
+    init<each Value>(_ conditions: repeat ConditionValues<each Value>, rules: [RuleRow<Outcome, repeat each Value>]) {
+        var domains: [any DecisionConditionDomain] = []
         for condition in repeat each conditions { domains.append(condition) }
         self.init(conditions: domains, rules: rules.map { $0.specification(for: repeat each conditions) })
     }
 }
 
 private extension DecisionMatrix {
+    func caseDescription(_ indices: [Int], rule: Int) -> String {
+        "\(ruleName(at: rule)) (\(description(of: indices)))"
+    }
+
     func ruleName(at index: Int) -> String {
         "R\(index + 1)"
     }
@@ -177,4 +189,10 @@ private extension DecisionMatrix {
             guard seen.insert(name).inserted else { throw TestDesignError("More than one condition is named '\(name)'.") }
         }
     }
+}
+
+/// Requires a decision table to exercise at least one feasible combination.
+private func requireDecisionRows<Row>(_ rows: [Row]) throws -> [Row] {
+    guard !rows.isEmpty else { throw TestDesignError("There are no executable test cases.") }
+    return rows
 }

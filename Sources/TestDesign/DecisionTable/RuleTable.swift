@@ -1,0 +1,210 @@
+/// A decision table and the operation to run for each feasible case.
+///
+/// Pass the table to `#verifyRules` to record one Swift Testing expectation per case.
+/// The default comparison uses `==`. Supply `expect:` to compare other types
+/// or to define what counts as a match. Returning `false` or throwing fails the case.
+public struct RuleTable {
+    private let run: ((Bool, String) -> Void) -> Void
+
+    /// Uses typed columns and rule rows, passing one representative input per column to `perform`.
+    public init<each Input, each Value, Outcome: Equatable & Sendable>(
+        columns: RuleColumns<(repeat each Input), repeat each Value>,
+        rows: [RuleRow<Outcome, repeat each Value>],
+        perform: @escaping (repeat each Input) throws -> Outcome
+    ) {
+        self.init(columns: columns, rows: rows, perform: perform, expect: { $0 == $1 })
+    }
+
+    /// Uses typed columns and rule rows, passing one representative input per column to `perform`.
+    /// Calls `expect` with the operation's result and the matching row's expected outcome.
+    public init<each Input, each Value, Actual, Outcome: Sendable>(
+        columns: RuleColumns<(repeat each Input), repeat each Value>,
+        rows: [RuleRow<Outcome, repeat each Value>],
+        perform: @escaping (repeat each Input) throws -> Actual,
+        expect: @escaping (Actual, Outcome) throws -> Bool
+    ) {
+        self.init(cases: { try columns.cases(for: rows) }, expect: expect) { inputs in
+            try perform(repeat each inputs)
+        }
+    }
+
+    /// Uses a homogeneous column array and rule rows, passing inputs to `perform` in column order.
+    public init<Value, Input, Outcome: Equatable & Sendable>(
+        columns: [RuleColumn<Value, Input>],
+        rows: [RuleArrayRow<Value, Outcome>],
+        perform: @escaping ([Input]) throws -> Outcome
+    ) {
+        self.init(columns: columns, rows: rows, perform: perform, expect: { $0 == $1 })
+    }
+
+    /// Uses a homogeneous column array and rule rows, passing inputs to `perform` in column order.
+    /// Calls `expect` with the operation's result and the matching row's expected outcome.
+    public init<Value, Input, Actual, Outcome: Sendable>(
+        columns: [RuleColumn<Value, Input>],
+        rows: [RuleArrayRow<Value, Outcome>],
+        perform: @escaping ([Input]) throws -> Actual,
+        expect: @escaping (Actual, Outcome) throws -> Bool
+    ) {
+        self.init(cases: { try decisionCases(columns: columns, rows: rows) }, expect: expect, perform: perform)
+    }
+
+    /// Classifies the supplied input array and checks rule coverage before running the operation.
+    public init<Input, Outcome: Equatable & Sendable>(
+        _ table: DecisionTable<Input, Outcome>, inputs: [Input],
+        perform: @escaping (Input) throws -> Outcome
+    ) {
+        self.init(table, inputs: inputs, perform: perform, expect: { $0 == $1 })
+    }
+
+    /// Classifies the supplied input array and checks rule coverage before running the operation.
+    /// Calls `expect` with the operation's result and the matching row's expected outcome.
+    public init<Input, Actual, Outcome: Sendable>(
+        _ table: DecisionTable<Input, Outcome>, inputs: [Input],
+        perform: @escaping (Input) throws -> Actual,
+        expect: @escaping (Actual, Outcome) throws -> Bool
+    ) {
+        self.init(cases: { try table.rows(for: inputs) }, expect: expect, perform: perform)
+    }
+
+    private init<Input, Actual, Outcome>(
+        cases: @escaping () throws -> [DecisionCase<Input, Outcome>],
+        expect: @escaping (Actual, Outcome) throws -> Bool,
+        perform: @escaping (Input) throws -> Actual
+    ) {
+        run = { report in
+            do {
+                for row in try cases() {
+                    let actual: Actual
+                    do {
+                        actual = try perform(row.inputs)
+                    } catch {
+                        report(false, "\(row.context), operation threw \(error).")
+                        continue
+                    }
+                    let detail = "\(row.context), actual \(String(reflecting: actual))"
+                    do {
+                        let passed = try expect(actual, row.expected)
+                        report(passed, "\(detail).")
+                    } catch {
+                        report(false, "\(detail), comparison threw \(error).")
+                    }
+                }
+            } catch {
+                report(false, "Invalid decision table: \(error)")
+            }
+        }
+    }
+
+    /// Reports each case's outcome to the `#verifyRules` macro.
+    public func _verifyCases(_ report: (_ passed: Bool, _ detail: String) -> Void) {
+        run(report)
+    }
+}
+
+/// An asynchronous decision table. Use `await #verifyRules(table)` to check its cases in order.
+///
+/// Each case awaits its operation and any custom `expect:` comparison before starting
+/// the next case. Returning `false` or throwing records a failure at the macro invocation.
+public struct AsyncRuleTable {
+    private let run: nonisolated(nonsending) ((Bool, String) -> Void) async -> Void
+
+    /// Uses typed columns and rule rows, passing one representative input per column to `perform`.
+    public init<each Input, each Value, Outcome: Equatable & Sendable>(
+        columns: RuleColumns<(repeat each Input), repeat each Value>,
+        rows: [RuleRow<Outcome, repeat each Value>],
+        perform: @escaping @isolated(any) (repeat each Input) async throws -> Outcome
+    ) {
+        self.init(columns: columns, rows: rows, perform: perform, expect: { $0 == $1 })
+    }
+
+    /// Uses typed columns and rule rows, passing one representative input per column to `perform`.
+    /// Calls `expect` with the operation's result and the matching row's expected outcome.
+    public init<each Input, each Value, Actual: Sendable, Outcome: Sendable>(
+        columns: RuleColumns<(repeat each Input), repeat each Value>,
+        rows: [RuleRow<Outcome, repeat each Value>],
+        perform: @escaping @isolated(any) (repeat each Input) async throws -> Actual,
+        expect: @escaping @isolated(any) (Actual, Outcome) async throws -> Bool
+    ) {
+        self.init(cases: { try columns.cases(for: rows) }, expect: expect) { inputs in
+            try await perform(repeat each inputs)
+        }
+    }
+
+    /// Uses a homogeneous column array and rule rows, passing inputs to `perform` in column order.
+    public init<Value, Input, Outcome: Equatable & Sendable>(
+        columns: [RuleColumn<Value, Input>],
+        rows: [RuleArrayRow<Value, Outcome>],
+        perform: @escaping @isolated(any) ([Input]) async throws -> Outcome
+    ) {
+        self.init(columns: columns, rows: rows, perform: perform, expect: { $0 == $1 })
+    }
+
+    /// Uses a homogeneous column array and rule rows, passing inputs to `perform` in column order.
+    /// Calls `expect` with the operation's result and the matching row's expected outcome.
+    public init<Value, Input, Actual: Sendable, Outcome: Sendable>(
+        columns: [RuleColumn<Value, Input>],
+        rows: [RuleArrayRow<Value, Outcome>],
+        perform: @escaping @isolated(any) ([Input]) async throws -> Actual,
+        expect: @escaping @isolated(any) (Actual, Outcome) async throws -> Bool
+    ) {
+        self.init(cases: { try decisionCases(columns: columns, rows: rows) }, expect: expect, perform: perform)
+    }
+
+    /// Classifies the supplied input array and checks rule coverage before running the operation.
+    public init<Input, Outcome: Equatable & Sendable>(
+        _ table: DecisionTable<Input, Outcome>, inputs: [Input],
+        perform: @escaping @isolated(any) (Input) async throws -> Outcome
+    ) {
+        self.init(table, inputs: inputs, perform: perform, expect: { $0 == $1 })
+    }
+
+    /// Classifies the supplied input array and checks rule coverage before running the operation.
+    /// Calls `expect` with the operation's result and the matching row's expected outcome.
+    public init<Input, Actual: Sendable, Outcome: Sendable>(
+        _ table: DecisionTable<Input, Outcome>, inputs: [Input],
+        perform: @escaping @isolated(any) (Input) async throws -> Actual,
+        expect: @escaping @isolated(any) (Actual, Outcome) async throws -> Bool
+    ) {
+        self.init(cases: { try table.rows(for: inputs) }, expect: expect, perform: perform)
+    }
+
+    private init<Input: Sendable, Actual: Sendable, Outcome: Sendable>(
+        cases: @escaping () throws -> [DecisionCase<Input, Outcome>],
+        expect: @escaping @isolated(any) (Actual, Outcome) async throws -> Bool,
+        perform: @escaping @isolated(any) (Input) async throws -> Actual
+    ) {
+        run = { report in
+            do {
+                for row in try cases() {
+                    let actual: Actual
+                    do {
+                        actual = try await perform(row.inputs)
+                    } catch {
+                        report(false, "\(row.context), operation threw \(error).")
+                        continue
+                    }
+                    let detail = "\(row.context), actual \(String(reflecting: actual))"
+                    do {
+                        let passed = try await expect(actual, row.expected)
+                        report(passed, "\(detail).")
+                    } catch {
+                        report(false, "\(detail), comparison threw \(error).")
+                    }
+                }
+            } catch {
+                report(false, "Invalid decision table: \(error)")
+            }
+        }
+    }
+
+    /// Reports each case's outcome to the `#verifyRules` macro.
+    public nonisolated(nonsending) func _verifyCases(_ report: (_ passed: Bool, _ detail: String) -> Void) async {
+        await run(report)
+    }
+}
+
+private extension DecisionCase {
+    var context: String {
+        "\(describe()), inputs \(String(reflecting: inputs)): expected \(String(reflecting: expected))"
+    }
+}

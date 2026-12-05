@@ -14,7 +14,7 @@ struct DecisionTableCoverageTests {
 
     @Test
     @MainActor
-    func inputsMatchingTheSameRuleAreAllVerifiedInOrder() async throws {
+    func inputsMatchingTheSameRuleAreAllVerifiedInOrder() async {
         let table = DecisionTable(
             conditions: [Self.negative, Self.even],
             rules: [
@@ -24,16 +24,16 @@ struct DecisionTableCoverageTests {
             ]
         )
 
-        var observations: [(String, String)] = []
-        try await verifyRules(table, inputs: [3, -1, 0, -2, 1]) { number in
+        let inputs = [3, -1, 0, -2, 1]
+        var verified: [Int] = []
+        let ruleTable = AsyncRuleTable(table, inputs: inputs) { number in
             await Task.yield()
-            return String(number)
-        } expect: { actual, expected in
-            observations.append((actual, expected))
+            verified.append(number)
+            if number < 0 { return "Negative" }
+            return number.isMultiple(of: 2) ? "Nonnegative even" : "Nonnegative odd"
         }
-        #expect(observations.elementsEqual([
-            ("3", "Nonnegative odd"), ("-1", "Negative"), ("0", "Nonnegative even"), ("-2", "Negative"), ("1", "Nonnegative odd")
-        ], by: ==))
+        await #verifyRules(ruleTable)
+        #expect(verified == inputs)
     }
 
     @Test
@@ -44,37 +44,43 @@ struct DecisionTableCoverageTests {
         )
 
         #expect(throws: TestDesignError.self) { try table.validate() }
-        #expect(throws: TestDesignError.self) { try verifyRules(table, inputs: [-1], perform: String.init) { _, _ in } }
+        let failures = verificationFailures {
+            #verifyRules(RuleTable(table, inputs: [-1], perform: String.init))
+        }
+        #expect(failures == ["Invalid decision table: No rule matches the combination (Negative=false)."])
     }
 
     @Test
-    func infeasibleRulesRequireNoInputsAndRejectMatchingInputs() throws {
+    func infeasibleRulesRequireNoInputsAndRejectMatchingInputs() {
         let table = DecisionTable(Self.negative) {
-            Otherwise("Accepted")
-            Rule(true, infeasibleBecause: "The count must be nonnegative.")
+            RuleRow.otherwise("Accepted")
+            RuleRow(true, infeasibleBecause: "The count must be nonnegative.")
         }
 
-        var verified: [String] = []
-        try verifyRules(table, inputs: [0], perform: String.init) { actual, expected in
-            verified.append("\(actual) -> \(expected)")
+        var verified: [Int] = []
+        let check = { (number: Int) in
+            verified.append(number)
+            return "Accepted"
         }
-        #expect(verified == ["0 -> Accepted"])
-        #expect(throws: TestDesignError.self) { try verifyRules(table, inputs: [0, -1], perform: String.init) { _, _ in } }
+        #verifyRules(RuleTable(table, inputs: [0], perform: check))
+        let failures = verificationFailures {
+            #verifyRules(RuleTable(table, inputs: [0, -1], perform: check))
+        }
+        #expect(failures == ["Invalid decision table: Input -1 matches infeasible rule R2 (Negative=true). The count must be nonnegative."])
+        #expect(verified == [0])
     }
 
     @Test
     func unresolvedRulesReportTheirNumberAndQuestionEvenWithoutInputs() {
         let table = DecisionTable(Self.negative) {
-            Otherwise("Accepted")
-            Rule(true, unresolvedBecause: "Should a negative count be treated as a return?")
+            RuleRow.otherwise("Accepted")
+            RuleRow(true, unresolvedBecause: "Should a negative count be treated as a return?")
         }
 
-        #expect {
-            try verifyRules(table, inputs: [1], perform: String.init) { _, _ in }
-        } throws: { error in
-            guard let diagnostic = error as? TestDesignError else { return false }
-            return diagnostic.description.contains("R2") && diagnostic.description.contains("Should a negative count be treated as a return?")
+        let failures = verificationFailures {
+            #verifyRules(RuleTable(table, inputs: [], perform: String.init))
         }
+        #expect(failures == ["Invalid decision table: Rule R2 is unresolved for (Negative=true). Should a negative count be treated as a return?"])
     }
 
     @Test
@@ -98,23 +104,50 @@ struct DecisionTableCoverageTests {
         ([1, 2], "Condition 'Value' produced the undeclared value 2 for input 2.")
     ])
     func reportsDuplicateInputsAndUndeclaredValues(_ inputs: [Int], _ message: String) {
-        let table = DecisionTable(Condition("Value", values: [1], evaluating: { (value: Int) in value })) {
-            Otherwise(0)
+        let table = DecisionTable(DecisionCondition("Value", values: [1], evaluating: { (value: Int) in value })) {
+            RuleRow.otherwise(0)
         }
 
-        #expect(throws: TestDesignError(message)) { try verifyRules(table, inputs: inputs, perform: { $0 }) { _, _ in } }
+        let failures = verificationFailures {
+            #verifyRules(RuleTable(table, inputs: inputs, perform: { $0 }))
+        }
+        #expect(failures == ["Invalid decision table: \(message)"])
+    }
+
+    @Test
+    func rejectsOutOfRangeIndicesFromCustomConditionsBeforeRunningAnyCase() {
+        struct IndexedCondition: DecisionTableCondition {
+            let domain: any DecisionConditionDomain
+            func valueIndex(for input: Int) -> Int { input }
+        }
+
+        let table = DecisionTable(
+            conditions: [IndexedCondition(domain: Self.even.domain)],
+            rules: [.init(conditionValues: [Self.even.any], action: 0)]
+        )
+        var performed: [Int] = []
+        let failures = verificationFailures {
+            #verifyRules(RuleTable(table, inputs: [0, 2]) { input in
+                performed.append(input)
+                return 0
+            })
+        }
+
+        #expect(failures == ["Invalid decision table: Condition 'Even' returned an out-of-range index 2 for input 2."])
+        #expect(performed.isEmpty)
     }
 
     @Test
     func verificationFailsWhenAllCombinationsAreInfeasible() throws {
         let table = DecisionTable<Int, String>(Self.negative) {
-            Rule(true, infeasibleBecause: "Negative inputs are not accepted.")
-            Rule(false, infeasibleBecause: "Processing of nonnegative inputs is suspended.")
+            RuleRow(true, infeasibleBecause: "Negative inputs are not accepted.")
+            RuleRow(false, infeasibleBecause: "Processing of nonnegative inputs is suspended.")
         }
 
         try table.validate()
-        #expect(throws: TestDesignError("There are no executable test cases.")) {
-            try verifyRules(table, inputs: [], perform: String.init) { _, _ in }
+        let failures = verificationFailures {
+            #verifyRules(RuleTable(table, inputs: [], perform: String.init))
         }
+        #expect(failures == ["Invalid decision table: There are no executable test cases."])
     }
 }

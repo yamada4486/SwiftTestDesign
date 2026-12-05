@@ -16,7 +16,7 @@ public struct DecisionTable<Input: Hashable & Sendable, Outcome: Sendable>: Send
     /// Declares named columns and an ordered list of rules in the same column order.
     public init<each Value>(
         _ columns: repeat DecisionCondition<Input, each Value>,
-        @DecisionRuleBuilder<Outcome, repeat each Value> rules: () -> [Rule<Outcome, repeat each Value>]
+        @RuleRowBuilder<Outcome, repeat each Value> rules: () -> [RuleRow<Outcome, repeat each Value>]
     ) {
         var conditions: [any DecisionTableCondition<Input>] = []
         for column in repeat each columns { conditions.append(column) }
@@ -44,9 +44,15 @@ public struct DecisionTable<Input: Hashable & Sendable, Outcome: Sendable>: Send
         try matrix.validate()
     }
 
-    func rows(for inputs: [Input]) throws -> [(Input, Outcome)] {
-        try requireDecisionRows(matrix.rows(for: inputs) { input in
-            try conditions.map { try $0.valueIndex(for: input) }
-        })
+    func rows(for inputs: [Input]) throws -> [DecisionCase<Input, Outcome>] {
+        try matrix.rows(for: inputs) { input in
+            try conditions.map { condition in
+                let index = try condition.valueIndex(for: input)
+                guard condition.domain.labels.indices.contains(index) else {
+                    throw TestDesignError("Condition '\(condition.domain.name)' returned an out-of-range index \(index) for input \(input).")
+                }
+                return index
+            }
+        }
     }
 }

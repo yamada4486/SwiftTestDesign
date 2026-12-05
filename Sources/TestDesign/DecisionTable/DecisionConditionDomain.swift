@@ -1,12 +1,12 @@
 //
-//  ConditionDomain.swift
+//  DecisionConditionDomain.swift
 //  SwiftTestDesign
 //
 //  Created by yamada4486 on 2026/12/03.
 //
 
 /// A named value domain. Reference identity associates named rule entries with their declaration.
-public protocol ConditionDomain: AnyObject, Sendable {
+public protocol DecisionConditionDomain: AnyObject, Sendable {
     /// The name of the condition.
     var name: String { get }
     /// The display labels of the declared values in order.
@@ -16,7 +16,7 @@ public protocol ConditionDomain: AnyObject, Sendable {
     func validate() throws
 }
 
-final class ConditionValues<Value: Hashable & Sendable>: ConditionDomain {
+final class ConditionValues<Value: Hashable & Sendable>: DecisionConditionDomain {
     let name: String
     let labels: [String]
     private let values: [Value]
@@ -40,7 +40,7 @@ final class ConditionValues<Value: Hashable & Sendable>: ConditionDomain {
         values.firstIndex(of: value)
     }
 
-    func entry(matching match: DecisionMatch<Value>) -> RuleEntry {
+    func entry(matching match: RuleMatch<Value>) -> RuleEntry {
         switch match {
         case .any:
             return RuleEntry(condition: self, selection: .any)

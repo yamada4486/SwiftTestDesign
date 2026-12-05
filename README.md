@@ -1,15 +1,15 @@
 # SwiftTestDesign
 
-SwiftTestDesign helps you apply QA techniques such as decision table testing and state transition testing when you write tests with Swift Testing. It checks decision tables for missing or overlapping rules before running the cases. For state transition tests, it requires each event to pair an operation with an expectation and runs that expectation before the next event.
+SwiftTestDesign helps you apply decision table and state transition testing with Swift Testing. It checks decision tables for missing or overlapping rules. A state transition table defines observable states and valid transitions, then exercises every state and event pair against your implementation.
 
 ## Installation
 
-The package requires Swift 6.4 or later. On `main`, the minimum deployment target is version 26 for iOS, macOS, Mac Catalyst, watchOS, tvOS, and visionOS. The `0.1.0` release supports iOS 17 and macOS 14, with fixed-width decision rules available from OS 26.
+Version `0.2.0` requires Swift 6.4 or later and a minimum deployment target of 26 on iOS, macOS, Mac Catalyst, watchOS, tvOS, and visionOS.
 
-Add the package to the dependencies in your `Package.swift` manifest.
+Add the package to your `Package.swift` dependencies.
 
 ```swift
-.package(url: "https://github.com/yamada4486/SwiftTestDesign.git", from: "0.1.0")
+.package(url: "https://github.com/yamada4486/SwiftTestDesign.git", from: "0.2.0")
 ```
 
 Then add the `TestDesign` product to your test target's dependencies.
@@ -17,6 +17,16 @@ Then add the `TestDesign` product to your test target's dependencies.
 ```swift
 .product(name: "TestDesign", package: "SwiftTestDesign")
 ```
+
+## Migrating from 0.1.0
+
+For decision tables, rename `Column` to `RuleColumn`, `Rule` to `RuleRow`, `Condition` to `DecisionCondition`, and `DecisionMatch` to `RuleMatch`. Replace `Otherwise(outcome)` with `.otherwise(outcome)` in a row array or `RuleRow.otherwise(outcome)` in a rule builder.
+
+Replace `try verifyRules(...)` with `#verifyRules(table)`. Construct the table with `RuleTable(columns:rows:perform:)` for generated cases or `RuleTable(_:inputs:perform:)` for an existing decision table and its inputs. The default comparison uses `==`. For a custom comparison, return a `Bool` from `expect:`.
+
+The old `verifyTransitions` ran a sequence of `Event` or `AsyncEvent` values in declaration order. To migrate a sequence to a table, describe the observable states with `TransitionStates` and declare the expected changes in a `TransitionTableDefinition`. Pass the definition, a fresh subject factory, and the event handler to `TransitionTable`, then call `#verifyTransitions(table)`. Each state and event pair runs on its own subject. For tests that depend on one particular history, write the sequence and its assertions directly in a Swift Testing test.
+
+For asynchronous operations, construct an `AsyncRuleTable` or `AsyncTransitionTable` and prefix the macro call with `await`. Both macros record a thrown operation error at the call site and continue with the next case.
 
 ## Test a shipping policy
 
@@ -32,29 +42,70 @@ private func shippingFeeInDollars(isMember: Bool, subtotalInDollars: Decimal) ->
 }
 
 @Test
-func membersAndOrdersAtOrAboveTheThresholdShipFree() throws {
-    try verifyRules(
-        Column("Member", values: [true, false]),
-        Column("Subtotal of at least $30", yes: 30, no: 29.99)
-    ) {
-        Rule(true, .any, action: 0)
-        Rule(false, true, action: 0)
-        Otherwise(5)
-    } perform: { isMember, subtotalInDollars in
+func membersAndOrdersAtOrAboveTheThresholdShipFree() {
+    let ruleTable = RuleTable(
+        columns: RuleColumns {
+            RuleColumn("Member", values: [true, false])
+            RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99)
+        },
+        rows: [
+            .init(.value(true), .any, action: 0),
+            .init(false, true, action: 0),
+            .otherwise(5)
+        ]
+    ) { isMember, subtotalInDollars in
         shippingFeeInDollars(isMember: isMember, subtotalInDollars: subtotalInDollars)
-    } expect: { actual, expected in
-        #expect(actual == expected)
+    }
+
+    #verifyRules(ruleTable)
+}
+```
+
+The first row gives members free shipping at either subtotal. The second gives nonmembers free shipping at the threshold. A nonmember with a $29.99 subtotal pays $5 for shipping. The macro compares the actual and expected fee for each of the four combinations. A failing expectation identifies the case and both fees. Gaps or overlapping rules are reported before calculating any fees. `RuleTable` also accepts an existing Swift array of columns when all columns have the same value and input types. [Testing decision rules](Sources/TestDesign/TestDesign.docc/TestingRules.md)
+
+For a table with just one column, see how a song preview handles tracks lasting 29, 30, or 31 seconds with a 30-second limit. [Shipping fee test](Tests/TestDesignTests/DecisionTable/ShippingFeeTests.swift) · [Audio preview test](Tests/TestDesignTests/DecisionTable/AudioPreviewTests.swift)
+
+## Test a sheet's state transitions
+
+A sheet can show content at medium or large height, search at either height, or edit at large height only. Define the observable states once and pass them to each transition table that uses them.
+
+```swift
+private let resizableDetents: Set<Detent> = [.medium, .large]
+
+struct SheetTransitionTests {
+    private let states = TransitionStates(
+        SheetState.self,
+        observing: TransitionField("isSearching", \Sheet.isSearching),
+        TransitionField("selectedDetent", \Sheet.selectedDetent),
+        TransitionField("detents", \Sheet.detents)
+    ) {
+        TransitionState(.searching, matching: .value(true), .any, .value(resizableDetents))
+        TransitionState(.viewDetentMedium, false, .medium, resizableDetents)
+        TransitionState(.viewDetentLarge, false, .large, resizableDetents)
+        TransitionState(.editLarge, false, .large, [.large])
+    }
+
+    @Test
+    func sheetHandlesEveryEventInEachPresentationState() {
+        let definition = TransitionTableDefinition(states: states, initialState: .viewDetentMedium, events: SheetEvent.self) {
+            for source in [SheetState.viewDetentMedium, .viewDetentLarge] {
+                TransitionEvent(.search, from: source, to: .searching)
+                TransitionEvent(.edit, from: source, to: .editLarge)
+            }
+            TransitionEvent(.finishEditing, from: .editLarge, to: .viewDetentLarge)
+            TransitionEvent(.requestMedium, from: .viewDetentLarge, to: .viewDetentMedium)
+            TransitionEvent(.reset, from: .any, to: .viewDetentMedium)
+        }
+        let transitionTable = TransitionTable(definition, initial: { Sheet() }) { sheet, event in
+            sheet.send(event)
+        }
+
+        #verifyTransitions(transitionTable)
     }
 }
 ```
 
-The first row gives members free shipping at either subtotal. The second gives nonmembers free shipping at the threshold. A nonmember with a $29.99 subtotal pays $5 for shipping. If two explicit rules match the same order, the table reports the overlap before the first assertion. [Testing decision rules](Sources/TestDesign/TestDesign.docc/TestingRules.md)
-
-For a table with just one column, see how a song preview handles tracks lasting 29, 30, or 31 seconds with a 30-second limit. [Shipping fee test](Tests/TestDesignTests/DecisionTable/ShippingFeeTests.swift) · [Audio preview test](Tests/TestDesignTests/DecisionTable/AudioPreviewTests.swift)
-
-## Test a sequence of operations
-
-A shopping list starts with milk and bread. Check off milk and only bread should remain. Undo that change and both items should be back. With `verifyTransitions`, each `Event` checks the list immediately after its operation. A test that checked only the final list would also pass if neither operation did anything. [Testing state transitions](Sources/TestDesign/TestDesign.docc/TestingTransitions.md)
+This test exercises all 20 state and event pairs. To check a request for medium height while editing, the verifier creates a sheet, checks that it matches `.viewDetentMedium`, sends `.edit`, and checks for `.editLarge`. It then sends `.requestMedium` to that same sheet. Because the table omits this transition, the sheet must still match `.editLarge`. [State transition guide](Sources/TestDesign/TestDesign.docc/TestingTransitions.md) · [Complete sheet test and fixture](Tests/TestDesignTests/StateTransitions/SheetTransitionTests.swift)
 
 ## Run the tests
 

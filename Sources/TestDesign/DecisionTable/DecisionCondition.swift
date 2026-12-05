@@ -11,7 +11,7 @@ public protocol DecisionTableCondition<Input>: Sendable {
     associatedtype Input: Sendable
 
     /// The value domain shared by this condition and its rule entries.
-    var domain: any ConditionDomain { get }
+    var domain: any DecisionConditionDomain { get }
 
     /// Returns the index of the input's value in the domain, or throws if the value is undeclared.
     func valueIndex(for input: Input) throws -> Int
@@ -22,7 +22,7 @@ public struct DecisionCondition<Input: Sendable, Value: Hashable & Sendable>: De
     let values: ConditionValues<Value>
     private let valueOf: @Sendable (Input) -> Value
 
-    public var domain: any ConditionDomain { values }
+    public var domain: any DecisionConditionDomain { values }
 
     /// Creates a condition with a finite set of possible values.
     public init(_ name: String, values: [Value], evaluating valueOf: @escaping @Sendable (Input) -> Value) {
@@ -55,9 +55,6 @@ public extension DecisionCondition where Value == Bool {
         self.init(name, values: [true, false], evaluating: predicate)
     }
 }
-
-/// A named decision-table column that classifies a concrete input.
-public typealias Condition<Input: Sendable, Value: Hashable & Sendable> = DecisionCondition<Input, Value>
 
 extension DecisionCondition where Value: CaseIterable {
     /// Uses the values of a finite enumeration in their declared iteration order.

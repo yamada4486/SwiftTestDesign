@@ -1,12 +1,12 @@
 //
-//  Column.swift
+//  RuleColumn.swift
 //  SwiftTestDesign
 //
 //  Created by yamada4486 on 2026/12/03.
 //
 
 /// A finite decision-table condition and the test input for each of its values.
-public struct Column<Value: Hashable & Sendable, Input: Sendable>: Sendable {
+public struct RuleColumn<Value: Hashable & Sendable, Input: Sendable>: Sendable {
     let values: ConditionValues<Value>
     let inputs: [Input]
 

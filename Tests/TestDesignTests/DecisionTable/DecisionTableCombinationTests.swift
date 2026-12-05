@@ -11,53 +11,51 @@ import Testing
 struct DecisionTableCombinationTests {
     @Test
     @MainActor
-    func verifiesFeasibleShipmentsInDeclarationOrder() async throws {
+    func verifiesFeasibleShipmentsInDeclarationOrder() async {
         var shipments: [Shipment] = []
-        var observations: [(Int, Int)] = []
-        try await verifyRules(
-            Column("Priority", values: [true, false]),
-            Column("Destination", values: Destination.allCases)
-        ) {
-            Rule(true, .local, action: 100)
-            Rule(true, .island, infeasibleBecause: "Priority delivery is unavailable for island destinations.")
-            Rule(false, .island, action: 200)
-            Otherwise(0)
-        } perform: { priority, destination in
-            shipments.append(Shipment(isPriority: priority, destination: destination))
-            return shipments.count
-        } expect: { actual, expected in
-            await Task.yield()
-            observations.append((actual, expected))
+        let columns = RuleColumns {
+            RuleColumn("Priority", values: [true, false])
+            RuleColumn("Destination", values: Destination.allCases)
         }
+        let table = AsyncRuleTable(columns: columns, rows: [
+            .init(true, .local, action: 100),
+            .init(true, .island, infeasibleBecause: "Priority delivery is unavailable for island destinations."),
+            .init(false, .island, action: 200),
+            .otherwise(0)
+        ]) { priority, destination in
+            await Task.yield()
+            shipments.append(Shipment(isPriority: priority, destination: destination))
+            if priority { return 100 }
+            return destination == .island ? 200 : 0
+        }
+
+        await #verifyRules(table)
         #expect(shipments == [
             Shipment(isPriority: true, destination: .local),
             Shipment(isPriority: false, destination: .island),
             Shipment(isPriority: false, destination: .local)
         ])
-        #expect(observations.elementsEqual([(1, 100), (2, 200), (3, 0)], by: ==))
     }
 
     @Test
     func infeasibleShipmentsAreReportedBeforeShippingBegins() {
         let table = DecisionTable<Shipment, Int>(
-            Condition("Priority", \Shipment.isPriority),
-            Condition("Destination", \Shipment.destination)
+            DecisionCondition("Priority", \Shipment.isPriority),
+            DecisionCondition("Destination", \Shipment.destination)
         ) {
-            Rule(true, .island, infeasibleBecause: "Priority delivery is unavailable for island destinations.")
-            Otherwise(0)
+            RuleRow(true, .island, infeasibleBecause: "Priority delivery is unavailable for island destinations.")
+            RuleRow.otherwise(0)
         }
         let inputs = [Shipment(isPriority: true, destination: .local), Shipment(isPriority: true, destination: .island)]
         var performed: [Shipment] = []
 
-        #expect {
-            try verifyRules(table, inputs: inputs) { shipment in
-                performed.append(shipment)
-                return 0
-            } expect: { _, _ in }
-        } throws: { error in
-            guard let error = error as? TestDesignError else { return false }
-            return error.description.contains("R1 (Priority=true, Destination=island). Priority delivery is unavailable for island destinations.")
+        let ruleTable = RuleTable(table, inputs: inputs) { shipment in
+            performed.append(shipment)
+            return 0
         }
+        let failures = verificationFailures { #verifyRules(ruleTable) }
+        #expect(failures.count == 1)
+        #expect(failures.first?.contains("R1 (Priority=true, Destination=island). Priority delivery is unavailable for island destinations.") == true)
         #expect(performed.isEmpty)
     }
 }

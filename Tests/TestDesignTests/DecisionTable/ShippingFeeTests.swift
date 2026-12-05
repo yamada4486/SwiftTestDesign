@@ -4,19 +4,22 @@ import Testing
 
 struct ShippingFeeTests {
     @Test
-    func membersAndOrdersAtOrAboveTheThresholdShipFree() throws {
-        try verifyRules(
-            Column("Member", values: [true, false]),
-            Column("Subtotal of at least $30", yes: 30, no: 29.99)
-        ) {
-            Rule(true, .any, action: 0)
-            Rule(false, true, action: 0)
-            Otherwise(5)
-        } perform: { isMember, subtotalInDollars in
+    func membersAndOrdersAtOrAboveTheThresholdShipFree() {
+        let ruleTable = RuleTable(
+            columns: RuleColumns {
+                RuleColumn("Member", values: [true, false])
+                RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99)
+            },
+            rows: [
+                .init(.value(true), .any, action: 0),
+                .init(false, true, action: 0),
+                .otherwise(5)
+            ]
+        ) { isMember, subtotalInDollars in
             shippingFeeInDollars(isMember: isMember, subtotalInDollars: subtotalInDollars)
-        } expect: { actual, expected in
-            #expect(actual == expected)
         }
+
+        #verifyRules(ruleTable)
     }
 }
 

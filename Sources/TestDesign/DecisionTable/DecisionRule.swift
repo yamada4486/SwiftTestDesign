@@ -17,7 +17,7 @@ public struct DecisionEntry<Input: Sendable>: Sendable {
 }
 
 struct RuleEntry: Sendable {
-    let condition: any ConditionDomain
+    let condition: any DecisionConditionDomain
     let selection: EntryValue
 }
 

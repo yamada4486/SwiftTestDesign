@@ -1,144 +1,106 @@
-//
-//  VerifyRulesTests.swift
-//  SwiftTestDesign
-//
-//  Created by yamada4486 on 2026/12/03.
-//
-
 import TestDesign
 import Testing
 
 struct VerifyRulesTests {
     @Test
-    func passesRepresentativeInputsAsATupleWithTheExpectedOutcome() throws {
-        var verified: [(String, Int)] = []
-
-        try verifyRules(
-            Column("Has text", yes: "AB", no: ""),
-            Column("Character limit", values: [1, 2])
-        ) {
-            Rule(true, 1, action: false)
-            Otherwise(true)
-        } expect: { inputs, expected in
-            let (text, limit) = inputs
-            #expect((text.count <= limit) == expected)
-            verified.append(inputs)
+    func externalColumnsReuseRepresentativeInputsWithDifferentRules() {
+        let columns = RuleColumns {
+            RuleColumn("Has text", yes: "Hi", no: "")
+            RuleColumn("Character limit", values: [1, 2])
         }
+        var inputs: [(String, Int)] = []
+        let rules: [RuleRow<Bool, Bool, Int>] = [.init(true, 1, action: false), .otherwise(true)]
+        #verifyRules(RuleTable(columns: columns, rows: rules) { text, limit in
+            inputs.append((text, limit))
+            return text.count <= limit
+        })
+        #expect(inputs.elementsEqual([("Hi", 1), ("Hi", 2), ("", 1), ("", 2)], by: ==))
 
-        #expect(verified.elementsEqual([("AB", 1), ("AB", 2), ("", 1), ("", 2)], by: ==))
-    }
-
-    @Test
-    func verifiesEachInputPropertyAgainstItsExpectedOutcomeInOrder() throws {
-        let table = DecisionTable(
-            Condition("Character count", values: [0, 1, 2], evaluating: \String.count)
-        ) {
-            Rule(0, action: true)
-            Otherwise(false)
-        }
-        let inputs = ["AB", "", "A", "B"]
-        var verified: [String] = []
-
-        try verifyRules(table, inputs: inputs) { text, expected in
-            #expect(text.isEmpty == expected)
-            verified.append(text)
-        }
-
-        #expect(verified == inputs)
-    }
-
-    @Test
-    func checksEachFeasibleResultBeforePerformingTheNextOperation() throws {
-        var calls: [String] = []
-
-        try verifyRules(
-            Column("Registered member", yes: "member", no: "guest"),
-            Column("Presents a membership card", yes: "card shown", no: "no card")
-        ) {
-            Rule(true, true, action: "discount")
-            Rule(false, true, infeasibleBecause: "Only registered members have a membership card.")
-            Otherwise("regular price")
-        } perform: { membership, card in
-            let input = "\(membership), \(card)"
-            calls.append(input)
-            return input
-        } expect: { actual, expected in
-            calls.append("\(actual) -> \(expected)")
-        }
-
-        #expect(calls == [
-            "member, card shown", "member, card shown -> discount",
-            "member, no card", "member, no card -> regular price",
-            "guest, no card", "guest, no card -> regular price"
-        ])
-    }
-
-    @Test
-    func aMissingRulePreventsEarlierOperationsFromRunning() {
-        var calls: [Int] = []
-
-        #expect(throws: TestDesignError.self) {
-            try verifyRules(Column("Books", values: [1, 2])) {
-                Rule(1, action: 10)
-            } perform: { count in
-                calls.append(count)
-                return count
-            } expect: { _, expected in
-                calls.append(expected)
-            }
-        }
-        #expect(calls.isEmpty)
-    }
-
-    @Test(arguments: [Failure.operation, .verification])
-    private func propagatesOperationAndVerificationErrorsBeforeTheNextCase(_ failure: Failure) {
-        var calls: [String] = []
-
-        #expect(throws: failure) {
-            try verifyRules(Column("Books", values: [1, 2, 3])) {
-                Otherwise(0)
-            } perform: { count in
-                calls.append("perform \(count)")
-                if count == 2 && failure == .operation { throw failure }
-                return count
-            } expect: { count, _ in
-                calls.append("check \(count)")
-                if count == 2 { throw Failure.verification }
-            }
-        }
-        let firstCase = ["perform 1", "check 1"]
-        let secondCase = failure == .operation ? ["perform 2"] : ["perform 2", "check 2"]
-        #expect(calls == firstCase + secondCase)
+        var lengths: [Int] = []
+        #verifyRules(RuleTable(columns: columns, rows: [.init(true, 1, action: 1), .init(true, 2, action: 2), .otherwise(0)]) { text, limit in
+            let length = min(text.count, limit)
+            lengths.append(length)
+            return length
+        })
+        #expect(lengths == [1, 2, 0, 0])
     }
 
     @Test
     @MainActor
-    func asyncChecksRunInOrderOnTheCallingActorAndStopOnError() async {
-        var calls: [String] = []
-
-        await #expect(throws: Failure.verification) {
-            try await verifyRules(Column("Books", values: [1, 2, 3])) {
-                Rule(1, action: 10)
-                Otherwise(20)
-            } perform: { count in
-                await Task.yield()
-                MainActor.preconditionIsolated()
-                calls.append("perform \(count)")
-                return count
-            } expect: { actual, expected in
-                await Task.yield()
-                MainActor.preconditionIsolated()
-                calls.append("\(actual) -> \(expected)")
-                if actual == 2 { throw Failure.verification }
-            }
+    func overlappingRulesFailBeforeRunningAnAsyncOperation() async {
+        let columns = RuleColumns(RuleColumn("Books", yes: 2, no: 0))
+        var calls: [Int] = []
+        let table = AsyncRuleTable(columns: columns, rows: [.init(true, action: true), .init(true, action: false), .otherwise(false)]) { count in
+            calls.append(count)
+            return count > 0
         }
-        #expect(calls == ["perform 1", "1 -> 10", "perform 2", "2 -> 20"])
+        let failures = await verificationFailures { await #verifyRules(table) }
+        #expect(failures == ["Invalid decision table: Multiple rules (R1, R2) match the combination (Books=true)."])
+        #expect(calls.isEmpty)
     }
-}
 
-private extension VerifyRulesTests {
-    enum Failure: Error {
-        case operation
-        case verification
+    @Test
+    func verifiesEachInputPropertyAgainstItsExpectedOutcomeInOrder() {
+        let table = DecisionTable(
+            DecisionCondition("Character count", values: [0, 1, 2], evaluating: \String.count)
+        ) {
+            RuleRow(0, action: true)
+            RuleRow.otherwise(false)
+        }
+        let inputs = ["AB", "", "A", "B"]
+        var verified: [String] = []
+        #verifyRules(RuleTable(table, inputs: inputs) { text in
+            verified.append(text)
+            return text.isEmpty
+        })
+        #expect(verified == inputs)
+    }
+
+    @Test
+    func checksANonEquatableOutcomeBeforePerformingTheNextOperation() {
+        struct Expected: Sendable {
+            let minimum: Int
+        }
+
+        let columns = RuleColumns(RuleColumn("Count", values: [1, 2]))
+        var calls: [String] = []
+        let table = RuleTable(columns: columns, rows: [.otherwise(Expected(minimum: 1))]) { count in
+            calls.append("perform \(count)")
+            return count
+        } expect: { count, expected in
+            calls.append("check \(count)")
+            return count >= expected.minimum
+        }
+
+        #verifyRules(table)
+        #expect(calls == ["perform 1", "check 1", "perform 2", "check 2"])
+    }
+
+    @Test
+    @MainActor
+    func asyncChecksRunOnTheCallingActorAndContinueAfterErrors() async {
+        enum Failure: Error { case operation, verification }
+
+        let columns = RuleColumns(RuleColumn("Books", values: [1, 2, 3]))
+        var calls: [String] = []
+        let table = AsyncRuleTable(columns: columns, rows: [.otherwise(3)]) { count in
+            await Task.yield()
+            MainActor.preconditionIsolated()
+            calls.append("perform \(count)")
+            if count == 1 { throw Failure.operation }
+            return count
+        } expect: { actual, expected in
+            await Task.yield()
+            MainActor.preconditionIsolated()
+            calls.append("check \(actual)")
+            if actual == 2 { throw Failure.verification }
+            return actual == expected
+        }
+
+        let failures = await verificationFailures { await #verifyRules(table) }
+        #expect(failures.count == 2)
+        #expect(failures.first?.contains("operation threw operation") == true)
+        #expect(failures.last?.contains("actual 2, comparison threw verification") == true)
+        #expect(calls == ["perform 1", "perform 2", "check 2", "perform 3", "check 3"])
     }
 }
