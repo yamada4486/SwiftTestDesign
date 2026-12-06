@@ -20,14 +20,17 @@ struct TestDesignPlugin: CompilerPlugin {
 
 protocol VerifyCasesMacro: ExpressionMacro {
     static var tableType: TypeSyntax { get }
+    static var reportLabel: TokenSyntax? { get }
 }
 
 enum VerifyRulesMacro: VerifyCasesMacro {
     static let tableType: TypeSyntax = "TestDesign::RuleTable"
+    static let reportLabel: TokenSyntax? = nil
 }
 
 enum VerifyTransitionsMacro: VerifyCasesMacro {
     static let tableType: TypeSyntax = "TestDesign::TransitionTable"
+    static let reportLabel: TokenSyntax? = .identifier("report")
 }
 
 extension VerifyCasesMacro {
@@ -35,17 +38,33 @@ extension VerifyCasesMacro {
         of node: some FreestandingMacroExpansionSyntax,
         in context: some MacroExpansionContext
     ) throws -> ExprSyntax {
-        guard let table = node.arguments.first?.expression,
+        var arguments = node.arguments
+        guard let table = arguments.first,
               let location = context.location(of: node),
               let path = context.location(of: node, at: .afterLeadingTrivia, filePathMode: .filePath) else {
             throw MacroExpansionErrorMessage("Expected a table at a known source location.")
         }
-        return """
-            ((\(table.trimmed)) as \(tableType))._verifyCases { casePassed, detail in
+        let report: ExprSyntax = """
+            { casePassed, detail in
                 #Testing::expect(casePassed, Testing::Comment(rawValue: detail), sourceLocation: Testing::SourceLocation(
                     fileID: \(location.file), filePath: \(path.file), line: \(location.line), column: \(location.column)
                 ))
             }
             """
+        arguments[arguments.startIndex] = LabeledExprSyntax(
+            label: reportLabel,
+            colon: reportLabel == nil ? nil : .colonToken(),
+            expression: report,
+            trailingComma: table.trailingComma
+        )
+        let method: ExprSyntax = "((\(table.expression.trimmed)) as \(tableType))._verifyCases"
+        return ExprSyntax(FunctionCallExprSyntax(
+            calledExpression: method,
+            leftParen: .leftParenToken(),
+            arguments: arguments,
+            rightParen: .rightParenToken(),
+            trailingClosure: node.trailingClosure,
+            additionalTrailingClosures: node.additionalTrailingClosures
+        ))
     }
 }

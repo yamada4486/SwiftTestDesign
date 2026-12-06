@@ -10,7 +10,7 @@ Generate cases from representative values or supply a collection of orders you a
 
 Use a state transition table when an object's response to an event depends on its current state. Define each state by observable properties, choose the initial state, and declare the transitions. For every state and event pair, the verifier follows a path from the initial state on a fresh subject, then sends the event and checks the resulting state. An omitted transition expects the subject to stay in its source state.
 
-Bind a specification to the operation under test with ``RuleTable`` or ``TransitionTable``. In a Swift Testing test, `#verifyRules(ruleTable)` and `#verifyTransitions(transitionTable)` record one expectation per case at the macro call site.
+Pass a ``RuleTable`` to `#verifyRules`, or pass a ``TransitionTable``, a subject factory, and an event handler to `#verifyTransitions`. Both macros record one Swift Testing expectation per case at the macro call site.
 
 ## Topics
 
@@ -34,6 +34,5 @@ Bind a specification to the operation under test with ``RuleTable`` or ``Transit
 - ``TransitionStates``
 - ``TransitionField``
 - ``TransitionState``
-- ``TransitionTableDefinition``
-- ``TransitionEvent``
 - ``TransitionTable``
+- ``TransitionEvent``

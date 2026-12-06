@@ -233,7 +233,7 @@ struct SheetTransitionTests {
 
     @Test
     func sheetHandlesEveryEventInEachPresentationState() {
-        let definition = TransitionTableDefinition(states: states, initialState: .viewDetentMedium, events: SheetEvent.self) {
+        let table = TransitionTable(states: states, initialState: .viewDetentMedium, events: SheetEvent.self) {
             for source in [SheetState.viewDetentMedium, .viewDetentLarge] {
                 TransitionEvent(.search, from: source, to: .searching)
                 TransitionEvent(.edit, from: source, to: .editLarge)
@@ -242,11 +242,11 @@ struct SheetTransitionTests {
             TransitionEvent(.requestMedium, from: .viewDetentLarge, to: .viewDetentMedium)
             TransitionEvent(.reset, from: .any, to: .viewDetentMedium)
         }
-        let transitionTable = TransitionTable(definition, initial: { Sheet() }) { sheet, event in
-            sheet.send(event)
-        }
-
-        #verifyTransitions(transitionTable)
+        #verifyTransitions(
+            table,
+            initial: { Sheet() },
+            perform: { sheet, event in sheet.send(event) }
+        )
     }
 }
 ```
@@ -275,11 +275,15 @@ For decision tables, rename `Column` to `RuleColumn`, `Rule` to `RuleRow`, `Cond
 
 Replace `try verifyRules(...)` with `#verifyRules(table)`. Construct the table with `RuleTable(columns:rows:perform:)` for generated cases or `RuleTable(_:inputs:perform:)` for an existing decision table and its inputs. The default comparison uses `==`. For a custom comparison, return a `Bool` from `expect:`.
 
-The old `verifyTransitions` ran a sequence of `Event` or `AsyncEvent` values in declaration order. To migrate a sequence to a table, describe the observable states with `TransitionStates` and declare the expected changes in a `TransitionTableDefinition`. Pass the definition, a fresh subject factory, and the event handler to `TransitionTable`, then call `#verifyTransitions(table)`. Each state and event pair runs on its own subject. For tests that depend on one particular history, write the sequence and its assertions directly in a Swift Testing test.
+The old `verifyTransitions` ran a sequence of `Event` or `AsyncEvent` values in declaration order. To migrate a sequence to a table, describe the observable states with `TransitionStates` and declare the expected changes in a `TransitionTable`. Pass the table, a fresh subject factory, and the event handler to `#verifyTransitions`. Each state and event pair runs on its own subject. For tests that depend on one particular history, write the sequence and its assertions directly in a Swift Testing test.
 
-When a rule's `perform:` or `expect:` closure is asynchronous, pass it to `RuleTable` and call `await #verifyRules(table)`. When a transition's `initial:`, `perform:`, or `expect:` closure is asynchronous, pass it to `TransitionTable` and call `await #verifyTransitions(table)`. Both verification macros record a thrown operation error at the call site and continue with the next case.
+When a rule's `perform:` or `expect:` closure is asynchronous, pass it to `RuleTable` and call `await #verifyRules(table)`. When a transition's `initial:`, `perform:`, or `expect:` closure is asynchronous, use `await #verifyTransitions(...)`. Both verification macros record a thrown operation error at the call site and continue with the next case.
 
-When upgrading from `0.2.0`, replace `AsyncRuleTable(...)` with `RuleTable(...)` and `AsyncTransitionTable(...)` with `TransitionTable(...)`. Swift infers the table's execution type from the closures you pass.
+## Migrating from 0.2.0
+
+- Rename `TransitionTableDefinition` to `TransitionTable` wherever you declare states and transition rules.
+- Move the former `TransitionTable` or `AsyncTransitionTable` initializer's arguments directly into `#verifyTransitions(table, initial: makeSubject, perform: send)`. Include `expect:` if you check the event handler's result. This also replaces the generic `TransitionTable<Execution>` on earlier revisions of `main`.
+- Replace `AsyncRuleTable(...)` with `RuleTable(...)`. Swift infers synchronous or asynchronous verification from the closures you pass.
 
 ## Run the tests
 

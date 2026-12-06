@@ -20,6 +20,26 @@ public macro verifyRules<Execution>(_ table: RuleTable<Execution>) = #externalMa
 /// and event at this macro invocation, including failures during preparation.
 /// An invalid table produces one failure before any subject is created. After a
 /// cell fails, verification continues with a fresh subject for the next cell.
-/// Use `await #verifyTransitions(table)` when the factory, event handler, or result check is asynchronous.
+/// Return a fresh subject from `initial`. After the cell reaches its destination,
+/// `expect` checks the result from `perform` against the source state and event.
 @freestanding(expression)
-public macro verifyTransitions<Execution>(_ table: TransitionTable<Execution>) = #externalMacro(module: "TestDesignMacros", type: "VerifyTransitionsMacro")
+public macro verifyTransitions<Subject, StateID, EventID, Result>(
+    _ table: TransitionTable<Subject, StateID, EventID>,
+    initial: () throws -> Subject,
+    perform: (_ subject: inout Subject, _ event: EventID) throws -> Result,
+    expect: (_ result: Result, _ source: StateID, _ event: EventID) throws -> Bool = { _, _, _ in true }
+) = #externalMacro(module: "TestDesignMacros", type: "VerifyTransitionsMacro")
+
+/// Checks each state and event pair in order on the calling actor.
+///
+/// Use `await #verifyTransitions(table, initial:perform:expect:)` when the
+/// subject factory, event handler, or result check is asynchronous. Each cell
+/// starts with a fresh subject. The optional `expect` closure receives the
+/// event result, source state, and event after the destination matches.
+@freestanding(expression)
+public macro verifyTransitions<Subject, StateID, EventID, Result>(
+    _ table: TransitionTable<Subject, StateID, EventID>,
+    initial: nonisolated(nonsending) () async throws -> Subject,
+    perform: nonisolated(nonsending) (_ subject: inout Subject, _ event: EventID) async throws -> Result,
+    expect: nonisolated(nonsending) (_ result: Result, _ source: StateID, _ event: EventID) async throws -> Bool = { _, _, _ in true }
+) = #externalMacro(module: "TestDesignMacros", type: "VerifyTransitionsMacro")

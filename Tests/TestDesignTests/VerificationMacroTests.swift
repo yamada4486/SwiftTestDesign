@@ -42,11 +42,11 @@ struct VerificationMacroTests {
 
     @Test
     func aFailedTransitionAndItsBrokenPreparationHaveDistinctCellDiagnostics() {
-        let definition = Self.switchDefinition()
+        let table = Self.switchTable()
         let captured = VerificationIssues()
         let invocationLine = #line + 2
         withKnownIssue {
-            #verifyTransitions(.init(definition, initial: { false }, perform: { _, _ in }))
+            #verifyTransitions(table, initial: { false }, perform: { _, _ in })
         } matching: { captured.record($0) }
 
         let failures = captured.issues
@@ -68,11 +68,11 @@ struct VerificationMacroTests {
         #expect(inputs == [1, 2])
 
         var subjectsMade = 0
-        await #verifyTransitions(.init(Self.switchDefinition(), initial: {
+        await #verifyTransitions(Self.switchTable(), initial: {
             await Task.yield()
             subjectsMade += 1
             return false
-        }) { subject, _ in
+        }, perform: { subject, _ in
             subject = true
         })
         #expect(subjectsMade == 2)
@@ -81,12 +81,30 @@ struct VerificationMacroTests {
     private enum SwitchPosition: CaseIterable { case off, on }
     private enum SwitchEvent: CaseIterable { case press }
 
-    private static func switchDefinition() -> TransitionTableDefinition<Bool, SwitchPosition, SwitchEvent> {
+    @Test @MainActor
+    func aTableCanVerifySynchronousAndAsynchronousHandlersInTheSameTest() async {
+        let table = Self.switchTable()
+        var sources: [SwitchPosition] = []
+        #verifyTransitions(table, initial: { false }) { position, _ in
+            position = true
+        } expect: { _, source, _ in
+            sources.append(source)
+            return true
+        }
+        #expect(sources == [.off, .on])
+
+        await #verifyTransitions(table, initial: { false }) { position, _ in
+            await Task.yield()
+            position = true
+        }
+    }
+
+    private static func switchTable() -> TransitionTable<Bool, SwitchPosition, SwitchEvent> {
         let states = TransitionStates(SwitchPosition.self, observing: TransitionField("isOn", \Bool.self)) {
             TransitionState(.off, false)
             TransitionState(.on, true)
         }
-        return TransitionTableDefinition(states: states, initialState: .off, events: SwitchEvent.self) {
+        return TransitionTable(states: states, initialState: .off, events: SwitchEvent.self) {
             TransitionEvent(.press, from: .off, to: .on)
         }
     }

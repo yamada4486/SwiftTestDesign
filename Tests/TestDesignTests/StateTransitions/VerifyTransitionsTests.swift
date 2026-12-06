@@ -26,8 +26,8 @@ struct VerifyTransitionsTests {
         }
     }
 
-    private func sheetTable(initialState: Mode = .viewing) -> TransitionTableDefinition<Sheet, Mode, Input> {
-        TransitionTableDefinition(states: sheetStates, initialState: initialState, events: Input.self) {
+    private func sheetTable(initialState: Mode = .viewing) -> TransitionTable<Sheet, Mode, Input> {
+        TransitionTable(states: sheetStates, initialState: initialState, events: Input.self) {
             TransitionEvent(.edit, from: .viewing, to: .editing)
         }
     }
@@ -35,50 +35,48 @@ struct VerifyTransitionsTests {
     @Test
     func runsExplicitAndImplicitTransitionsOnIndependentSubjects() {
         var cells: [String] = []
-        let table = TransitionTable(sheetTable(), initial: { Sheet(isEditing: false) }) { sheet, event in
+        #verifyTransitions(sheetTable(), initial: { Sheet(isEditing: false) }, perform: { sheet, event in
             sheet.requests += 1
             if event == .edit { sheet.isEditing = true }
             return sheet.requests
-        } expect: { requests, source, event in
+        }, expect: { requests, source, event in
             cells.append("\(source) \(event)")
             return requests == (source == .viewing ? 1 : 2)
-        }
-
-        #verifyTransitions(table)
+        })
         #expect(cells == ["viewing edit", "viewing shrink", "editing edit", "editing shrink"])
     }
 
     @Test
     func aFailedResultComparisonReportsTheCellAndContinues() {
         var checked: [Input] = []
-        let table = TransitionTable(sheetTable(), initial: { Sheet(isEditing: false) }) { sheet, event in
-            if event == .edit { sheet.isEditing = true }
-            return sheet.isEditing
-        } expect: { result, _, event in
-            checked.append(event)
-            return result
+        let failures = verificationFailures {
+            #verifyTransitions(sheetTable(), initial: { Sheet(isEditing: false) }, perform: { sheet, event in
+                if event == .edit { sheet.isEditing = true }
+                return sheet.isEditing
+            }, expect: { result, _, event in
+                checked.append(event)
+                return result
+            })
         }
-
-        let failures = verificationFailures { #verifyTransitions(table) }
         #expect(failures == ["viewing × shrink → viewing: unexpected result false."])
         #expect(checked == [.edit, .shrink, .edit, .shrink])
     }
 
     @Test
     func invalidRulesFailBeforePreparingAnySubject() {
-        let definition = TransitionTableDefinition(states: sheetStates, initialState: .viewing, events: Input.self) {
+        let table = TransitionTable(states: sheetStates, initialState: .viewing, events: Input.self) {
             TransitionEvent(.edit, from: .viewing, to: .editing)
             TransitionEvent(.shrink, from: .editing, to: .viewing)
             TransitionEvent(.shrink, from: .editing, to: .editing)
         }
         var prepared = 0
         var performed = 0
-        let table = TransitionTable(definition, initial: {
-            prepared += 1
-            return Sheet(isEditing: false)
-        }) { _, _ in performed += 1 }
-
-        let failures = verificationFailures { #verifyTransitions(table) }
+        let failures = verificationFailures {
+            #verifyTransitions(table, initial: {
+                prepared += 1
+                return Sheet(isEditing: false)
+            }, perform: { _, _ in performed += 1 })
+        }
         #expect(failures == ["Invalid transition table: Transitions R2 and R3 both match state 'editing' and event 'shrink'."])
         #expect(prepared == 0)
         #expect(performed == 0)
@@ -88,12 +86,12 @@ struct VerifyTransitionsTests {
     func anUnreachableStateStopsVerificationBeforeCreatingAnySubject() {
         var created = 0
         var sent: [Input] = []
-        let table = TransitionTable(sheetTable(initialState: .editing), initial: {
-            created += 1
-            return Sheet(isEditing: true)
-        }) { _, event in sent.append(event) }
-
-        let failures = verificationFailures { #verifyTransitions(table) }
+        let failures = verificationFailures {
+            #verifyTransitions(sheetTable(initialState: .editing), initial: {
+                created += 1
+                return Sheet(isEditing: true)
+            }, perform: { _, event in sent.append(event) })
+        }
         #expect(failures == ["Invalid transition table: State 'viewing' is unreachable from the initial state 'editing'."])
         #expect(created == 0)
         #expect(sent.isEmpty)
@@ -103,15 +101,15 @@ struct VerifyTransitionsTests {
     func checksTheInitialStateAgainBeforeEachCell() {
         var created = 0
         var sent: [Input] = []
-        let table = TransitionTable(sheetTable(), initial: {
-            created += 1
-            return Sheet(isEditing: created > 1)
-        }) { sheet, event in
-            sent.append(event)
-            if event == .edit { sheet.isEditing = true }
+        let failures = verificationFailures {
+            #verifyTransitions(sheetTable(), initial: {
+                created += 1
+                return Sheet(isEditing: created > 1)
+            }, perform: { sheet, event in
+                sent.append(event)
+                if event == .edit { sheet.isEditing = true }
+            })
         }
-
-        let failures = verificationFailures { #verifyTransitions(table) }
         #expect(failures.count == 3)
         #expect(failures.allSatisfy { $0.contains("expected state 'viewing'. Editing: expected false, observed true.") })
         #expect(created == 4)
@@ -125,11 +123,11 @@ struct VerifyTransitionsTests {
         var visited: [Stage] = []
     }
 
-    private func jobTable() -> TransitionTableDefinition<Job, Stage, JobEvent> {
+    private func jobTable() -> TransitionTable<Job, Stage, JobEvent> {
         let states = TransitionStates(Stage.self, observing: TransitionField("Stage", \Job.stage)) {
             for stage in Stage.allCases { TransitionState(stage, stage) }
         }
-        return TransitionTableDefinition(states: states, initialState: .queued, events: JobEvent.self) {
+        return TransitionTable(states: states, initialState: .queued, events: JobEvent.self) {
             TransitionEvent(.advance, from: .queued, to: .running)
             TransitionEvent(.advance, from: .running, to: .finished)
         }
@@ -139,23 +137,21 @@ struct VerifyTransitionsTests {
     func replaysThePathToEachSourceOnAFreshReference() {
         var jobs: [Job] = []
         var checked: [Stage] = []
-        let table = TransitionTable(jobTable(), initial: {
+        #verifyTransitions(jobTable(), initial: {
             let job = Job()
             jobs.append(job)
             return job
-        }) { job, _ in
+        }, perform: { job, _ in
             job.visited.append(job.stage)
             switch job.stage {
             case .queued: job.stage = .running
             case .running: job.stage = .finished
             case .finished: break
             }
-        } expect: { _, source, _ in
+        }, expect: { _, source, _ in
             checked.append(source)
             return true
-        }
-
-        #verifyTransitions(table)
+        })
         #expect(checked == [.finished, .queued, .running])
         #expect(jobs.map(\.visited) == [[.queued, .running, .finished], [.queued], [.queued, .running]])
     }
@@ -165,16 +161,16 @@ struct VerifyTransitionsTests {
     func checksEachAwaitedPreparationStepBeforeReplayingTheRestOfThePath() async {
         var sent: [Stage] = []
         var checked: [Stage] = []
-        let table = TransitionTable(jobTable(), initial: { Job() }) { job, _ in
-            await Task.yield()
-            sent.append(job.stage)
-            job.stage = .finished
-        } expect: { _, source, _ in
-            checked.append(source)
-            return true
+        let failures = await verificationFailures {
+            await #verifyTransitions(jobTable(), initial: { Job() }, perform: { job, _ in
+                await Task.yield()
+                sent.append(job.stage)
+                job.stage = .finished
+            }, expect: { _, source, _ in
+                checked.append(source)
+                return true
+            })
         }
-
-        let failures = await verificationFailures { await #verifyTransitions(table) }
         #expect(failures.count == 3)
         #expect(failures.allSatisfy { $0.contains("Stage: expected running, observed finished") })
         #expect(sent == [.queued, .queued, .queued])
@@ -186,18 +182,18 @@ struct VerifyTransitionsTests {
         var subjects = 0
         var sent: [Stage] = []
         var checked: [Stage] = []
-        let table = TransitionTable(jobTable(), initial: {
-            subjects += 1
-            return Job()
-        }) { job, _ in
-            sent.append(job.stage)
-            if job.stage == .queued { job.stage = .running }
-        } expect: { _, source, _ in
-            checked.append(source)
-            return true
+        let failures = verificationFailures {
+            #verifyTransitions(jobTable(), initial: {
+                subjects += 1
+                return Job()
+            }, perform: { job, _ in
+                sent.append(job.stage)
+                if job.stage == .queued { job.stage = .running }
+            }, expect: { _, source, _ in
+                checked.append(source)
+                return true
+            })
         }
-
-        let failures = verificationFailures { #verifyTransitions(table) }
         #expect(failures.count == 2)
         #expect(failures.first?.contains("finished × advance → finished: Preparing 'finished' via running × advance") == true)
         #expect(failures.first?.contains("Stage: expected finished, observed running") == true)
@@ -211,15 +207,15 @@ struct VerifyTransitionsTests {
         enum Failure: Error { case cannotAdvance }
         var sent = 0
         var checked = 0
-        let table = TransitionTable(jobTable(), initial: { Job() }) { _, _ in
-            sent += 1
-            throw Failure.cannotAdvance
-        } expect: { _, _, _ in
-            checked += 1
-            return true
+        let failures = verificationFailures {
+            #verifyTransitions(jobTable(), initial: { Job() }, perform: { _, _ in
+                sent += 1
+                throw Failure.cannotAdvance
+            }, expect: { _, _, _ in
+                checked += 1
+                return true
+            })
         }
-
-        let failures = verificationFailures { #verifyTransitions(table) }
         #expect(failures.count == 3)
         #expect(failures.allSatisfy { $0.contains("Sending queued × advance → running: cannotAdvance") })
         #expect(sent == 3)
@@ -229,14 +225,14 @@ struct VerifyTransitionsTests {
     @Test
     func anImplicitTransitionThatChangesStateSkipsItsResultAssertion() {
         var checked: [Input] = []
-        let table = TransitionTable(sheetTable(), initial: { Sheet(isEditing: false) }) { sheet, _ in
-            sheet.isEditing = true
-        } expect: { _, _, event in
-            checked.append(event)
-            return true
+        let failures = verificationFailures {
+            #verifyTransitions(sheetTable(), initial: { Sheet(isEditing: false) }, perform: { sheet, _ in
+                sheet.isEditing = true
+            }, expect: { _, _, event in
+                checked.append(event)
+                return true
+            })
         }
-
-        let failures = verificationFailures { #verifyTransitions(table) }
         #expect(failures.count == 1)
         #expect(failures.first?.contains("After viewing × shrink → viewing: expected state 'viewing'. Editing: expected false, observed true.") == true)
         #expect(checked == [.edit, .edit, .shrink])
@@ -244,27 +240,27 @@ struct VerifyTransitionsTests {
 
     @Test
     @MainActor
-    func asyncTableReportsThrowingEventsAndFailedResultsInOrderOnTheCallingActor() async {
+    func asyncVerificationReportsThrowingEventsAndFailedResultsInOrderOnTheCallingActor() async {
         enum Failure: Error { case rejected }
 
-        let table = TransitionTable(sheetTable(), initial: {
-            await Task.yield()
-            MainActor.preconditionIsolated()
-            return Sheet(isEditing: false)
-        }) { sheet, event in
-            await Task.yield()
-            MainActor.preconditionIsolated()
-            if event == .shrink { throw Failure.rejected }
-            sheet.isEditing = true
-            sheet.requests += 1
-            return sheet.requests
-        } expect: { requests, _, _ in
-            await Task.yield()
-            MainActor.preconditionIsolated()
-            return requests == 2
+        let failures = await verificationFailures {
+            await #verifyTransitions(sheetTable(), initial: {
+                await Task.yield()
+                MainActor.preconditionIsolated()
+                return Sheet(isEditing: false)
+            }, perform: { sheet, event in
+                await Task.yield()
+                MainActor.preconditionIsolated()
+                if event == .shrink { throw Failure.rejected }
+                sheet.isEditing = true
+                sheet.requests += 1
+                return sheet.requests
+            }, expect: { requests, _, _ in
+                await Task.yield()
+                MainActor.preconditionIsolated()
+                return requests == 2
+            })
         }
-
-        let failures = await verificationFailures { await #verifyTransitions(table) }
         #expect(failures == [
             "viewing × edit → editing: unexpected result 1.",
             "viewing × shrink → viewing: Sending viewing × shrink → viewing: rejected",
@@ -276,15 +272,13 @@ struct VerifyTransitionsTests {
     @MainActor
     func awaitsAnAsyncResultCheckForASynchronousEventHandler() async {
         var checked: [Input] = []
-        let table = TransitionTable(sheetTable(), initial: { Sheet(isEditing: false) }) { sheet, event in
+        await #verifyTransitions(sheetTable(), initial: { Sheet(isEditing: false) }, perform: { sheet, event in
             if event == .edit { sheet.isEditing = true }
-        } expect: { _, _, event in
+        }, expect: { _, _, event in
             await Task.yield()
             checked.append(event)
             return true
-        }
-
-        await #verifyTransitions(table)
+        })
         #expect(checked == [.edit, .shrink, .edit, .shrink])
     }
 
@@ -300,30 +294,30 @@ struct VerifyTransitionsTests {
             TransitionState(.viewing, false)
             TransitionState(.editing, true)
         }
-        let definition = TransitionTableDefinition(states: states, initialState: .viewing, events: Input.self) {
+        let table = TransitionTable(states: states, initialState: .viewing, events: Input.self) {
             TransitionEvent(.edit, from: .viewing, to: .editing)
         }
         var calls: [String] = []
-        let table = TransitionTable(definition, initial: {
-            await Task.yield()
-            MainActor.preconditionIsolated()
-            calls.append("make")
-            return Session()
-        }) { session, event in
-            await Task.yield()
-            MainActor.preconditionIsolated()
-            calls.append("send \(event)")
-            if event == .edit { session.editing = true }
-            return session
-        } expect: { session, source, _ in
-            await Task.yield()
-            MainActor.preconditionIsolated()
-            calls.append("check \(session.editing)")
-            if source == .editing { throw Failure.rejected }
-            return true
+        let failures = await verificationFailures {
+            await #verifyTransitions(table, initial: {
+                await Task.yield()
+                MainActor.preconditionIsolated()
+                calls.append("make")
+                return Session()
+            }, perform: { session, event in
+                await Task.yield()
+                MainActor.preconditionIsolated()
+                calls.append("send \(event)")
+                if event == .edit { session.editing = true }
+                return session
+            }, expect: { session, source, _ in
+                await Task.yield()
+                MainActor.preconditionIsolated()
+                calls.append("check \(session.editing)")
+                if source == .editing { throw Failure.rejected }
+                return true
+            })
         }
-
-        let failures = await verificationFailures { await #verifyTransitions(table) }
         #expect(failures == ["editing × edit → editing: rejected", "editing × shrink → editing: rejected"])
         #expect(calls == [
             "make", "send edit", "check true",

@@ -27,7 +27,7 @@ struct SheetTransitionTests {
     func sheetHandlesEveryEventInEachPresentationState() throws {
         var events: [SheetEvent] = []
         var paths: [SheetState: [SheetEvent: [SheetEvent]]] = [:]
-        let definition = TransitionTableDefinition(states: states, initialState: .viewDetentMedium, events: SheetEvent.self) {
+        let table = TransitionTable(states: states, initialState: .viewDetentMedium, events: SheetEvent.self) {
             for source in [SheetState.viewDetentMedium, .viewDetentLarge] {
                 TransitionEvent(.search, from: source, to: .searching)
                 TransitionEvent(.edit, from: source, to: .editLarge)
@@ -36,16 +36,14 @@ struct SheetTransitionTests {
             TransitionEvent(.requestMedium, from: .viewDetentLarge, to: .viewDetentMedium)
             TransitionEvent(.reset, from: .any, to: .viewDetentMedium)
         }
-        let table = TransitionTable(definition, initial: { Sheet() }) { sheet, event in
+        #verifyTransitions(table, initial: { Sheet() }, perform: { sheet, event in
             events.append(event)
             sheet.send(event)
-        } expect: { _, source, event in
+        }, expect: { _, source, event in
             paths[source, default: [:]][event] = events
             events.removeAll()
             return true
-        }
-
-        #verifyTransitions(table)
+        })
 
         for state in SheetState.allCases {
             let verified = try #require(paths[state])

@@ -34,22 +34,22 @@ private func checkStateAndEventTypes() {
         TransitionState(.on, matching: .value(true), .any)
         TransitionState(.any, false, 1)
     }
-    _ = TransitionTableDefinition(states: states, initialState: .off, events: Event.self) {
+    _ = TransitionTable(states: states, initialState: .off, events: Event.self) {
         TransitionEvent(.toggle, from: State.any, to: .on)
         TransitionEvent(.reset, from: RuleMatch.any, to: .off)
     }
-    _ = TransitionTableDefinition(states: states, initialState: .off, events: Event.self) {
+    _ = TransitionTable(states: states, initialState: .off, events: Event.self) {
         TransitionEvent(.absent, from: .off, to: .on) // expected-error {{type 'Event' has no member 'absent'}}
     }
 }
 
-private func checkSubjectType(_ table: TransitionTableDefinition<Toggle, State, Event>) {
-    _ = TransitionTable(table, initial: { "off" }) { _, _ in } // expected-error {{cannot convert value of type 'String' to closure result type 'Toggle'}}
+private func checkSubjectType(_ table: TransitionTable<Toggle, State, Event>) {
+    #verifyTransitions(table, initial: { "off" }, perform: { _, _ in }) // expected-error {{cannot convert value of type 'String' to closure result type 'Toggle'}}
 }
 
-private func checkSourcesCannotBeConstructedDirectly(_ table: TransitionTableDefinition<Toggle, State, Event>) {
+private func checkSourcesCannotBeConstructedDirectly(_ table: TransitionTable<Toggle, State, Event>) {
     _ = TransitionState<State, Bool>(.on, true, initial: Toggle(enabled: true)) // expected-error {{extra argument 'initial' in call}}
     let makeToggle = { (state: State) in Toggle(enabled: state == .on) }
-    // expected-error@+1 {{missing argument for parameter 'initial' in call}}
-    _ = TransitionTable(table, makeSubject: makeToggle, perform: { _, _ in }) // expected-error {{extra argument 'makeSubject' in call}}
+    // expected-error@+1 {{missing argument for parameter 'initial' in macro expansion}}
+    #verifyTransitions(table, makeSubject: makeToggle, perform: { _, _ in }) // expected-error {{extra argument 'makeSubject' in macro expansion}}
 }

@@ -39,10 +39,10 @@ Each case in `SheetState.allCases` needs one state row. Swift checks the number 
 
 ## Declare and verify the transitions
 
-Pass the states, initial state, and event type to a ``TransitionTableDefinition``. Declare a ``TransitionEvent`` for each expected change. A ``TransitionTable`` binds that specification to the sheet initializer and its event handler.
+Pass the states, initial state, and event type to a ``TransitionTable``. Declare a ``TransitionEvent`` for each expected change. Pass the table to `#verifyTransitions` with the sheet initializer and its event handler.
 
 ```swift
-let definition = TransitionTableDefinition(states: states, initialState: .viewDetentMedium, events: SheetEvent.self) {
+let table = TransitionTable(states: states, initialState: .viewDetentMedium, events: SheetEvent.self) {
     for source in [SheetState.viewDetentMedium, .viewDetentLarge] {
         TransitionEvent(.search, from: source, to: .searching)
         TransitionEvent(.edit, from: source, to: .editLarge)
@@ -51,10 +51,11 @@ let definition = TransitionTableDefinition(states: states, initialState: .viewDe
     TransitionEvent(.requestMedium, from: .viewDetentLarge, to: .viewDetentMedium)
     TransitionEvent(.reset, from: .any, to: .viewDetentMedium)
 }
-let transitionTable = TransitionTable(definition, initial: { Sheet() }) { sheet, event in
-    sheet.send(event)
-}
-#verifyTransitions(transitionTable)
+#verifyTransitions(
+    table,
+    initial: { Sheet() },
+    perform: { sheet, event in sheet.send(event) }
+)
 ```
 
 Use a loop for rules shared by several states, as with search and edit in the viewing states. Use `from: .any` to apply reset from every state. Two rows for the same state and event are ambiguous, even when their destinations agree.
@@ -69,17 +70,18 @@ For the `.viewDetentLarge × .requestMedium` cell, the shortest path sends `.edi
 
 An omitted cell still sends the event and expects the source state again. For example, the table has no rule for `.requestMedium` while editing. The verifier reaches `.editLarge` by sending `.edit`, then sends `.requestMedium` and checks that the sheet still matches `.editLarge`. A field marked `.any` may change while the object stays in its state.
 
-If the event handler returns a value you want to check, pass an `expect:` closure to the table initializer. It receives the return value, source state, and event once the cell reaches its expected destination. Preparation events skip this check. Returning `false` or throwing records a failure at `#verifyTransitions` for that cell. The next cell starts with a fresh subject.
+If the event handler returns a value you want to check, pass an `expect:` closure to `#verifyTransitions`. It receives the return value, source state, and event once the cell reaches its expected destination. Preparation events skip this check. Returning `false` or throwing records a failure at `#verifyTransitions` for that cell. The next cell starts with a fresh subject.
 
 The table checks one path to each source state. If closing search should restore the height selected before search began, model those heights as distinct searching states when they are observable. A Swift Testing test can also open and close search on the same sheet to check that history directly.
 
 ## Reuse a specification
 
-Call ``TransitionTableDefinition/validate()`` to check state definitions, rules, and reachability. To exercise the same definition with a different implementation, pass it to another ``TransitionTable`` with that implementation's factory and event handler. If any of `initial:`, `perform:`, or `expect:` is asynchronous, call `await #verifyTransitions(transitionTable)`. An async helper that constructs a non-`Sendable` subject can use `nonisolated(nonsending)` to run on the verifier's actor.
+Call ``TransitionTable/validate()`` to check state definitions, rules, and reachability. To exercise the same table with a different implementation, pass it to `#verifyTransitions` again with that implementation's factory and event handler. Use `await` if any of `initial:`, `perform:`, or `expect:` is asynchronous. An async helper that constructs a non-`Sendable` subject can use `nonisolated(nonsending)` to run on the verifier's actor.
 
 ```swift
-let transitionTable = TransitionTable(definition, initial: { Sheet() }) { sheet, event in
-    await sheet.sendAsynchronously(event)
-}
-await #verifyTransitions(transitionTable)
+await #verifyTransitions(
+    table,
+    initial: { Sheet() },
+    perform: { sheet, event in await sheet.sendAsynchronously(event) }
+)
 ```

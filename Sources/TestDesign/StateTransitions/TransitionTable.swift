@@ -5,140 +5,142 @@
 //  Created by yamada4486 on 2026/12/05.
 //
 
-/// A ``TransitionTableDefinition`` bound to the subject factory and event handler under test.
+/// An edge in a transition table, labeled with the event that triggers it.
+public struct TransitionEvent<EventID, StateID: Equatable> {
+    let source: RuleMatch<StateID>
+    let event: EventID
+    let destination: StateID
+
+    /// Declares what happens when the source state receives this event.
+    public init(_ event: EventID, from source: StateID, to destination: StateID) {
+        self.init(event, from: .value(source), to: destination)
+    }
+
+    /// Pass `.any` as the source to apply this event rule to every declared state.
+    ///
+    /// If the state identifier also has an `any` case, use `RuleMatch.any` for
+    /// the wildcard or qualify the enum case to select only that state.
+    /// Two explicit rules that match the same source and event cause validation to fail.
+    public init(_ event: EventID, from source: RuleMatch<StateID>, to destination: StateID) {
+        self.source = source
+        self.event = event
+        self.destination = destination
+    }
+}
+
+/// A finite specification of how an object's state changes in response to each event.
 ///
-/// Pass this value to `#verifyTransitions` to record one expectation for each
-/// state and event pair, including pairs omitted from the transition rules.
-/// When `initial:`, `perform:`, or `expect:` is asynchronous, use
-/// `await #verifyTransitions(table)` to check the cells in order on the calling actor.
-public struct TransitionTable<Execution> {
-    /// Reports verification outcomes to the expansion of `#verifyTransitions`.
-    public let _verifyCases: Execution
-}
+/// Each state and each event comes from its type's `allCases`. Every state must be
+/// reachable from the declared initial state. An omitted combination still sends
+/// the event and expects the subject to match the source state's observations afterward.
+/// To test an implementation, pass the table, a fresh subject factory, and the event
+/// handler to `#verifyTransitions(table, initial:perform:)`.
+public struct TransitionTable<Subject, StateID: Hashable & CaseIterable, EventID: Hashable & CaseIterable> {
+    typealias Row = (source: StateID, event: EventID, destination: StateID)
 
-extension TransitionTable where Execution == ((Bool, String) -> Void) -> Void {
-    /// Creates a verification that evaluates `initial` once for each cell.
-    /// Return a fresh instance from the factory when the subject is a reference type.
-    /// After the cell reaches its expected destination, `expect` receives the result
-    /// of its event, the source state, and the event. Preparation steps skip this check.
-    /// Returning `false` or throwing from `expect` fails that cell and verification continues.
-    public init<Subject, StateID, EventID, Result>(
-        _ table: TransitionTableDefinition<Subject, StateID, EventID>,
-        initial: @escaping () throws -> Subject,
-        perform: @escaping (_ subject: inout Subject, _ event: EventID) throws -> Result,
-        expect: @escaping (_ result: Result, _ source: StateID, _ event: EventID) throws -> Bool = { _, _, _ in true }
+    let states: TransitionStates<StateID, Subject>
+    let initialState: StateID
+    private let events: [EventID]
+    private let rules: [TransitionEvent<EventID, StateID>]
+
+    /// Declares the starting state for every cell and captures the events in `allCases` order.
+    public init(
+        states: TransitionStates<StateID, Subject>,
+        initialState: StateID,
+        events: EventID.Type,
+        @TransitionRowBuilder<TransitionEvent<EventID, StateID>> rules: () -> [TransitionEvent<EventID, StateID>]
     ) {
-        _verifyCases = { report in
-            guard let plan = table.verificationPlan(reportingTo: report) else { return }
-            for (cell, preparation) in plan {
-                let name = table.describe(cell)
-                do {
-                    let result = try table.verify(cell: cell, preparation: preparation, initial: initial) { subject, step in
-                        do {
-                            return try perform(&subject, step.event)
-                        } catch {
-                            throw TestDesignError("Sending \(table.describe(step)): \(error)")
-                        }
-                    }
-                    let passed = try expect(result, cell.source, cell.event)
-                    report(passed, passed ? name : "\(name): unexpected result \(String(reflecting: result)).")
-                } catch {
-                    report(false, "\(name): \(error)")
+        self.states = states
+        self.initialState = initialState
+        self.events = Array(events.allCases)
+        self.rules = rules()
+    }
+
+    /// Checks the state and event definitions, rule references, rule overlap,
+    /// and reachability of every state from the declared initial state.
+    public func validate() throws {
+        _ = try verificationPlan()
+    }
+
+    private func validatedRuleIndices() throws -> [StateID: [EventID: Int]] {
+        try states.validate()
+        let stateValues = states.stateValues
+        let stateDomain = Set(stateValues)
+        guard stateDomain.contains(initialState) else {
+            throw TestDesignError("Initial state '\(initialState)' is outside the state domain.")
+        }
+        guard !events.isEmpty else {
+            throw TestDesignError("A transition table must declare at least one event.")
+        }
+        var eventDomain = Set<EventID>()
+        for event in events {
+            guard event == event, eventDomain.insert(event).inserted else {
+                throw TestDesignError("Event '\(event)' must appear exactly once in allCases and compare equal to itself.")
+            }
+        }
+
+        var ruleIndices: [StateID: [EventID: Int]] = [:]
+        for (index, rule) in rules.enumerated() {
+            guard eventDomain.contains(rule.event) else {
+                throw TestDesignError("Transition R\(index + 1) refers to an undeclared event '\(rule.event)'.")
+            }
+            guard stateDomain.contains(rule.destination) else {
+                throw TestDesignError("Transition R\(index + 1) refers to an undeclared destination '\(rule.destination)'.")
+            }
+            let sources: [StateID]
+            switch rule.source {
+            case .any:
+                sources = stateValues
+            case let .value(source):
+                guard stateDomain.contains(source) else {
+                    throw TestDesignError("Transition R\(index + 1) refers to an undeclared source '\(source)'.")
+                }
+                sources = [source]
+            }
+            for source in sources {
+                if let previous = ruleIndices[source, default: [:]].updateValue(index, forKey: rule.event) {
+                    throw TestDesignError("Transitions R\(previous + 1) and R\(index + 1) both match state '\(source)' and event '\(rule.event)'.")
                 }
             }
         }
+        return ruleIndices
     }
-}
 
-extension TransitionTable where Execution == nonisolated(nonsending) ((Bool, String) -> Void) async -> Void {
-    /// Creates a verification that awaits a fresh initial subject, then sends
-    /// preparation events and the cell's own event in order. After the destination
-    /// matches, the verifier awaits `expect` with the cell's result, source, and event.
-    /// A `false` result from `expect` or an error in any step fails that cell and verification continues.
-    public init<Subject, StateID, EventID, Result>(
-        _ table: TransitionTableDefinition<Subject, StateID, EventID>,
-        initial: nonisolated(nonsending) @escaping () async throws -> Subject,
-        perform: nonisolated(nonsending) @escaping (_ subject: inout Subject, _ event: EventID) async throws -> Result,
-        expect: nonisolated(nonsending) @escaping (_ result: Result, _ source: StateID, _ event: EventID) async throws -> Bool = { _, _, _ in true }
-    ) {
-        _verifyCases = { report in
-            guard let plan = table.verificationPlan(reportingTo: report) else { return }
-            for (cell, preparation) in plan {
-                let name = table.describe(cell)
-                do {
-                    let result = try await table.verify(cell: cell, preparation: preparation, initial: initial) { subject, step in
-                        do {
-                            return try await perform(&subject, step.event)
-                        } catch {
-                            throw TestDesignError("Sending \(table.describe(step)): \(error)")
-                        }
-                    }
-                    let passed = try await expect(result, cell.source, cell.event)
-                    report(passed, passed ? name : "\(name): unexpected result \(String(reflecting: result)).")
-                } catch {
-                    report(false, "\(name): \(error)")
-                }
+    func verificationPlan() throws -> some Sequence<(cell: Row, preparation: [Row])> {
+        let ruleIndices = try validatedRuleIndices()
+        let stateValues = states.stateValues
+        func rows(from source: StateID) -> some Sequence<Row> {
+            events.lazy.map { event in
+                let destination = ruleIndices[source]?[event].map { rules[$0].destination } ?? source
+                return (source: source, event: event, destination: destination)
             }
         }
-    }
-}
 
-private extension TransitionTableDefinition {
-    func verificationPlan(
-        reportingTo report: (Bool, String) -> Void
-    ) -> (some Sequence<(cell: Row, preparation: [Row])>)? {
-        let plan = Result { try verificationPlan() }
-        if case let .failure(error) = plan {
-            report(false, "Invalid transition table: \(error)")
+        // Breadth-first discovery keeps one incoming step on a shortest path to each state.
+        var predecessors: [StateID: Row] = [:]
+        var queue = [initialState]
+        var next = 0
+        while next < queue.count {
+            let source = queue[next]
+            next += 1
+            for row in rows(from: source) where row.destination != initialState && predecessors[row.destination] == nil {
+                predecessors[row.destination] = row
+                queue.append(row.destination)
+            }
         }
-        return try? plan.get()
-    }
 
-    func verify<Result>(
-        cell: Row, preparation: [Row],
-        initial: () throws -> Subject,
-        perform: (inout Subject, Row) throws -> Result
-    ) throws -> Result {
-        var subject = try initial()
-        try checkInitial(subject, for: cell)
-        for step in preparation {
-            _ = try perform(&subject, step)
-            try checkPreparation(subject, after: step, for: cell)
+        for state in stateValues where state != initialState && predecessors[state] == nil {
+            throw TestDesignError("State '\(state)' is unreachable from the initial state '\(initialState)'.")
         }
-        let result = try perform(&subject, cell)
-        try checkDestination(subject, for: cell)
-        return result
-    }
-
-    nonisolated(nonsending) func verify<Result>(
-        cell: Row, preparation: [Row],
-        initial: nonisolated(nonsending) () async throws -> Subject,
-        perform: nonisolated(nonsending) (inout Subject, Row) async throws -> Result
-    ) async throws -> Result {
-        var subject = try await initial()
-        try checkInitial(subject, for: cell)
-        for step in preparation {
-            _ = try await perform(&subject, step)
-            try checkPreparation(subject, after: step, for: cell)
+        return stateValues.lazy.flatMap { source in
+            var path: [Row] = []
+            var state = source
+            while let step = predecessors[state] {
+                path.append(step)
+                state = step.source
+            }
+            path.reverse()
+            return rows(from: source).lazy.map { (cell: $0, preparation: path) }
         }
-        let result = try await perform(&subject, cell)
-        try checkDestination(subject, for: cell)
-        return result
-    }
-
-    func checkInitial(_ subject: Subject, for cell: Row) throws {
-        try states.check(subject, matches: initialState, context: "Initial subject for state '\(cell.source)' and event '\(cell.event)'")
-    }
-
-    func checkPreparation(_ subject: Subject, after step: Row, for cell: Row) throws {
-        try states.check(subject, matches: step.destination, context: "Preparing '\(cell.source)' via \(step.source) × \(step.event)")
-    }
-
-    func checkDestination(_ subject: Subject, for cell: Row) throws {
-        try states.check(subject, matches: cell.destination, context: "After \(cell.source) × \(cell.event) → \(cell.destination)")
-    }
-
-    func describe(_ cell: Row) -> String {
-        "\(cell.source) × \(cell.event) → \(cell.destination)"
     }
 }
