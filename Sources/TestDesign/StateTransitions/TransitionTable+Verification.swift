@@ -17,13 +17,7 @@ extension TransitionTable {
         for (cell, preparation) in plan {
             let name = describe(cell)
             do {
-                let result = try verify(cell: cell, preparation: preparation, initial: initial) { subject, step in
-                    do {
-                        return try perform(&subject, step.event)
-                    } catch {
-                        throw TestDesignError("Sending \(describe(step)): \(error)")
-                    }
-                }
+                let result = try verify(cell: cell, preparation: preparation, initial: initial, perform: perform)
                 let passed = try expect(result, cell.source, cell.event)
                 report(passed, passed ? name : "\(name): unexpected result \(String(reflecting: result)).")
             } catch {
@@ -43,13 +37,7 @@ extension TransitionTable {
         for (cell, preparation) in plan {
             let name = describe(cell)
             do {
-                let result = try await verify(cell: cell, preparation: preparation, initial: initial) { subject, step in
-                    do {
-                        return try await perform(&subject, step.event)
-                    } catch {
-                        throw TestDesignError("Sending \(describe(step)): \(error)")
-                    }
-                }
+                let result = try await verify(cell: cell, preparation: preparation, initial: initial, perform: perform)
                 let passed = try await expect(result, cell.source, cell.event)
                 report(passed, passed ? name : "\(name): unexpected result \(String(reflecting: result)).")
             } catch {
@@ -73,15 +61,23 @@ private extension TransitionTable {
     func verify<Result>(
         cell: Row, preparation: [Row],
         initial: () throws -> Subject,
-        perform: (inout Subject, Row) throws -> Result
+        perform: (inout Subject, EventID) throws -> Result
     ) throws -> Result {
         var subject = try initial()
+        func send(_ step: Row) throws -> Result {
+            do {
+                return try perform(&subject, step.event)
+            } catch {
+                throw TestDesignError("Sending \(describe(step)): \(error)")
+            }
+        }
+
         try checkInitial(subject, for: cell)
         for step in preparation {
-            _ = try perform(&subject, step)
+            _ = try send(step)
             try checkPreparation(subject, after: step, for: cell)
         }
-        let result = try perform(&subject, cell)
+        let result = try send(cell)
         try checkDestination(subject, for: cell)
         return result
     }
@@ -89,15 +85,23 @@ private extension TransitionTable {
     nonisolated(nonsending) func verify<Result>(
         cell: Row, preparation: [Row],
         initial: nonisolated(nonsending) () async throws -> Subject,
-        perform: nonisolated(nonsending) (inout Subject, Row) async throws -> Result
+        perform: nonisolated(nonsending) (inout Subject, EventID) async throws -> Result
     ) async throws -> Result {
         var subject = try await initial()
+        nonisolated(nonsending) func send(_ step: Row) async throws -> Result {
+            do {
+                return try await perform(&subject, step.event)
+            } catch {
+                throw TestDesignError("Sending \(describe(step)): \(error)")
+            }
+        }
+
         try checkInitial(subject, for: cell)
         for step in preparation {
-            _ = try await perform(&subject, step)
+            _ = try await send(step)
             try checkPreparation(subject, after: step, for: cell)
         }
-        let result = try await perform(&subject, cell)
+        let result = try await send(cell)
         try checkDestination(subject, for: cell)
         return result
     }
@@ -111,7 +115,7 @@ private extension TransitionTable {
     }
 
     func checkDestination(_ subject: Subject, for cell: Row) throws {
-        try states.check(subject, matches: cell.destination, context: "After \(cell.source) × \(cell.event) → \(cell.destination)")
+        try states.check(subject, matches: cell.destination, context: "After \(describe(cell))")
     }
 
     func describe(_ cell: Row) -> String {

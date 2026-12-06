@@ -20,17 +20,17 @@ struct TestDesignPlugin: CompilerPlugin {
 
 protocol VerifyCasesMacro: ExpressionMacro {
     static var tableType: TypeSyntax { get }
-    static var reportLabel: TokenSyntax? { get }
+    static var reportLabel: String? { get }
 }
 
 enum VerifyRulesMacro: VerifyCasesMacro {
     static let tableType: TypeSyntax = "TestDesign::RuleTable"
-    static let reportLabel: TokenSyntax? = nil
+    static let reportLabel: String? = nil
 }
 
 enum VerifyTransitionsMacro: VerifyCasesMacro {
     static let tableType: TypeSyntax = "TestDesign::TransitionTable"
-    static let reportLabel: TokenSyntax? = .identifier("report")
+    static let reportLabel: String? = "report"
 }
 
 extension VerifyCasesMacro {
@@ -38,8 +38,7 @@ extension VerifyCasesMacro {
         of node: some FreestandingMacroExpansionSyntax,
         in context: some MacroExpansionContext
     ) throws -> ExprSyntax {
-        var arguments = node.arguments
-        guard let table = arguments.first,
+        guard let table = node.arguments.first,
               let location = context.location(of: node),
               let path = context.location(of: node, at: .afterLeadingTrivia, filePathMode: .filePath) else {
             throw MacroExpansionErrorMessage("Expected a table at a known source location.")
@@ -51,20 +50,15 @@ extension VerifyCasesMacro {
                 ))
             }
             """
-        arguments[arguments.startIndex] = LabeledExprSyntax(
-            label: reportLabel,
-            colon: reportLabel == nil ? nil : .colonToken(),
-            expression: report,
-            trailingComma: table.trailingComma
-        )
         let method: ExprSyntax = "((\(table.expression.trimmed)) as \(tableType))._verifyCases"
         return ExprSyntax(FunctionCallExprSyntax(
-            calledExpression: method,
-            leftParen: .leftParenToken(),
-            arguments: arguments,
-            rightParen: .rightParenToken(),
+            callee: method,
             trailingClosure: node.trailingClosure,
             additionalTrailingClosures: node.additionalTrailingClosures
-        ))
+        ) {
+            LabeledExprSyntax(label: reportLabel, expression: report)
+                .with(\.trailingComma, table.trailingComma)
+            node.arguments.dropFirst()
+        })
     }
 }
