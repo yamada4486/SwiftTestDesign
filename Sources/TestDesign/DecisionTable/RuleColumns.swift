@@ -17,14 +17,14 @@ public protocol RuleColumnContent<Table> {
 /// The ordered condition domains, row matching, and representative inputs for a table.
 public struct RuleTableColumns<Table: RuleTableOperation>: RuleColumnContent, Sendable {
     let domains: [any DecisionConditionDomain]
-    let entries: @Sendable (Table.Fields?, Int) throws -> [RuleEntry]
+    let entries: @Sendable (Table.Fields?) -> [RuleEntry]
     let inputsAt: @Sendable ([Int]) -> Table.Inputs
 
     /// Returns the ordered columns collected by the builder.
     public var ruleColumns: Self { self }
 }
 
-/// Collects typed columns or a homogeneous array of columns for a rule table.
+/// Collects a rule table's typed columns in declaration order.
 @resultBuilder
 public enum RuleColumnBuilder<Table: RuleTableOperation> {
     /// Preserves the entry and representative input types of every column.
@@ -33,7 +33,7 @@ public enum RuleColumnBuilder<Table: RuleTableOperation> {
     ) -> RuleTableColumns<Table> where Table.Fields == (repeat each Value), Table.Inputs == (repeat each Input) {
         var domains: [any DecisionConditionDomain] = []
         for column in repeat each columns { domains.append(column.rowColumn.domain) }
-        return RuleTableColumns(domains: domains, entries: { fields, _ in
+        return RuleTableColumns(domains: domains, entries: { fields in
             ruleEntries(for: fields, columns: repeat (each columns).rowColumn)
         }, inputsAt: { indices in
             var position = 0
@@ -42,22 +42,6 @@ public enum RuleColumnBuilder<Table: RuleTableOperation> {
                 return column.inputs[indices[position]]
             }
             return (repeat input(for: each columns))
-        })
-    }
-
-    /// Collects a dynamic array. Rows use an array of matches and inputs follow column order.
-    public static func buildBlock<Value, Input>(
-        _ columns: [RuleColumn<Value, Input>]
-    ) -> RuleTableColumns<Table> where Table.Fields == [RuleMatch<Value>], Table.Inputs == [Input] {
-        let rowColumns = columns.map(\.rowColumn)
-        return RuleTableColumns(domains: rowColumns.map(\.domain), entries: { fields, number in
-            guard let fields else { return rowColumns.map(\.any) }
-            guard fields.count == columns.count else {
-                throw TestDesignError("Rule R\(number) requires one entry per column (expected \(columns.count), found \(fields.count)).")
-            }
-            return zip(rowColumns, fields).map { $0.entry(matching: $1) }
-        }, inputsAt: { indices in
-            zip(columns, indices).map { $0.inputs[$1] }
         })
     }
 }

@@ -25,7 +25,6 @@ Define `columns`, `rows`, and `perform` in a type conforming to ``RuleTable``. C
 - ``RuleColumn``
 - ``RuleMatch``
 - ``RuleRow``
-- ``RuleArrayRow``
 - ``DecisionTable``
 
 ### State transition tables

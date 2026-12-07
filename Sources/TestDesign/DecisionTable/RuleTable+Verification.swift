@@ -9,9 +9,8 @@ public nonisolated(nonsending) func _verifyRules<Table: RuleTable>(
 ) async {
     await verifyDecisionCases(report: report, cases: {
         let columns = table.columns.ruleColumns
-        let rules = try table.rows.enumerated().map { index, row in
-            let entries = try columns.entries(row.fields, index + 1)
-            return RuleSpecification(entries: entries, disposition: row.disposition)
+        let rules = table.rows.map { row in
+            RuleSpecification(entries: columns.entries(row.fields), disposition: row.disposition)
         }
         return try DecisionMatrix(conditions: columns.domains, rules: rules).cases(inputsAt: columns.inputsAt)
     }, perform: table.perform, expect: table.expect)

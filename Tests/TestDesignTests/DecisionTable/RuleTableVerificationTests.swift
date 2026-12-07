@@ -48,25 +48,23 @@ struct RuleTableVerificationTests {
     @Test
     func comparesTheProjectedAsyncResultAfterAnOperationThrows() async throws {
         struct Lengths: RuleTable {
-            typealias Fields = [RuleMatch<Int>]
-
             var columns: some RuleColumns {
-                [RuleColumn("Length", values: [1, 2, 3])]
+                RuleColumn("Length", values: [1, 2, 3])
             }
 
-            var rows: some RuleRows { RuleArrayRow.otherwise(3) }
+            var rows: some RuleRows { RuleRow.otherwise(3) }
 
-            func perform(_ inputs: [Int]) async throws -> Int {
+            func perform(_ length: Int) async throws -> Int {
                 await Task.yield()
-                if inputs == [1] { throw SampleError.unavailable }
-                return String(repeating: "x", count: inputs[0]).count
+                if length == 1 { throw SampleError.unavailable }
+                return String(repeating: "x", count: length).count
             }
         }
 
         let failures = await verificationFailures { await #verifyRules(Lengths()) }
         try #require(failures.count == 2)
         #expect(failures[0].contains("operation threw unavailable"))
-        #expect(failures[1].contains("inputs [2]: expected 3, actual 2."))
+        #expect(failures[1].contains("inputs 2: expected 3, actual 2."))
     }
 
     @Test
@@ -94,43 +92,6 @@ struct RuleTableVerificationTests {
         #expect(failures[0].contains("R2 (Count=1, Active=true)"))
         #expect(failures[0].contains("(10, true): expected 0, actual 10"))
         #expect(failures[1].contains("operation threw unavailable"))
-    }
-
-    @Test
-    func suppliedColumnArrayPreservesInputOrderAndRejectsIncorrectRuleWidthsBeforeExecution() async {
-        final class Counts: RuleTable {
-            typealias Fields = [RuleMatch<Bool>]
-
-            let countRules: [RuleArrayRow<Bool, Int>]
-            var visited: [[Int]] = []
-
-            init(_ countRules: [RuleArrayRow<Bool, Int>]) {
-                self.countRules = countRules
-            }
-
-            var columns: some RuleColumns {
-                ["First", "Second"].map { RuleColumn($0, yes: 1, no: 0) }
-            }
-
-            var rows: some RuleRows { countRules }
-
-            func perform(_ inputs: [Int]) -> Int {
-                visited.append(inputs)
-                return inputs[0]
-            }
-        }
-
-        let valid = Counts([RuleRow([true, .any], action: 1), .otherwise(0)])
-        await #verifyRules(valid)
-        #expect(valid.visited == [[1, 1], [1, 0], [0, 1], [0, 0]])
-
-        let wrongWidths: [[RuleMatch<Bool>]] = [[], [true]]
-        for matches in wrongWidths {
-            let invalid = Counts([.init(matches, action: 1)])
-            let failures = await verificationFailures { await #verifyRules(invalid) }
-            #expect(invalid.visited.isEmpty)
-            #expect(failures == ["Invalid decision table: Rule R1 requires one entry per column (expected 2, found \(matches.count))."])
-        }
     }
 
     @Test

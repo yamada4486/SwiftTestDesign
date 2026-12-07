@@ -148,7 +148,7 @@ The four international express methods all expect $25. One row can cover all fou
 | International | Standard | Either | Either | $15 | 4 |
 | International | Express | Either | Either | $25 | 4 |
 
-Keep the same `Order` and declare a type conforming to ``RuleTable``. Its `columns` supply the inputs to try. Its `rows` give the expected fee for each matching order.
+Keep the same `Order` and declare a type conforming to ``RuleTable``. Declare one ``RuleColumn`` per condition in `columns`. Each explicit ``RuleRow`` specifies one cell per column, in declaration order, and the expected fee for matching orders. Swift checks the number and types of the cells at compile time.
 
 ```swift
 import TestDesign
@@ -304,37 +304,6 @@ private struct CatalogSearchTable: RuleTable {
 @Test
 func catalogSearchReturnsTheExpectedNumberOfTitles() async {
     await #verifyRules(CatalogSearchTable())
-}
-```
-
-## Supply columns as an array
-
-Use an array of ``RuleColumn`` values when the number of columns comes from test data and each column has the same type. For domestic standard shipping, membership and the subtotal threshold are both yes/no questions. The operation receives the answers as a `[Bool]` in column order. Declare `Fields` as `[RuleMatch<Bool>]` and pass an array of matches to each ``RuleRow``. Verification checks the array length before running the first case. For separately declared rows, `RuleArrayRow<Bool, Int>` is a shorthand for `RuleRow<Int, [RuleMatch<Bool>]>`.
-
-```swift
-private struct FreeShippingTable: RuleTable {
-    typealias Fields = [RuleMatch<Bool>]
-
-    var columns: some RuleColumns {
-        ["Member", "Meets free shipping threshold"].map {
-            RuleColumn($0, values: [true, false])
-        }
-    }
-
-    var rows: some RuleRows {
-        RuleRow([true, .any], action: 0)
-        RuleRow([false, true], action: 0)
-        RuleRow.otherwise(5)
-    }
-
-    func perform(_ answers: [Bool]) -> Int {
-        answers.contains(true) ? 0 : 5
-    }
-}
-
-@Test
-func eitherConditionQualifiesForFreeDomesticStandardShipping() async {
-    await #verifyRules(FreeShippingTable())
 }
 ```
 
