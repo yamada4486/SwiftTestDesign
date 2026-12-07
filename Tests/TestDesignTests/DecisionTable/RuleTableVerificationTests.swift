@@ -94,29 +94,6 @@ struct RuleTableVerificationTests {
         #expect(failures[1].contains("operation threw unavailable"))
     }
 
-    @Test
-    @MainActor
-    func asyncClassifiedInputsRunOnTheOperationActorAndContinueAfterFailure() async throws {
-        let condition = DecisionCondition("Even", isSatisfiedBy: { (value: Int) in value.isMultiple(of: 2) })
-        let table = DecisionTable(condition) {
-            RuleRow(true, action: true)
-            RuleRow.otherwise(false)
-        }
-        var calls: [Int] = []
-        let failures = await verificationFailures {
-            await #verifyRules(table, inputs: [3, 1, 2], perform: { value in
-                await Task.yield()
-                MainActor.preconditionIsolated()
-                calls.append(value)
-                return value == 1
-            })
-        }
-        #expect(calls == [3, 1, 2])
-        try #require(failures.count == 2)
-        #expect(failures[0].contains("R2 (Even=false), inputs 1"))
-        #expect(failures[1].contains("R1 (Even=true), inputs 2"))
-    }
-
     private enum SampleError: Error {
         case unavailable
     }

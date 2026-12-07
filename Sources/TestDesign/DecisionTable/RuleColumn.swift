@@ -7,30 +7,33 @@
 
 /// A finite decision-table condition and the test input for each of its values.
 public struct RuleColumn<Value: Hashable & Sendable, Input: Sendable>: Sendable {
-    let rowColumn: RuleEntryColumn<Value>
+    let domain: any RuleColumnDomain
     let inputs: [Input]
+    let entry: @Sendable (Value) -> RuleEntry
 
     /// Uses each value as both a rule entry and a concrete input to the test.
     public init(_ name: String, values: [Value]) where Value == Input {
-        self.rowColumn = RuleEntryColumn(ConditionValues(name, values: values))
-        self.inputs = values
+        self.init(domain: ConditionValues(name, values: values), inputs: values)
     }
 
     /// Maps each rule entry to the concrete input passed to the tested function.
     public init(_ name: String, values: [Value], input: (_ value: Value) -> Input) {
-        self.rowColumn = RuleEntryColumn(ConditionValues(name, values: values))
-        self.inputs = values.map(input)
+        self.init(domain: ConditionValues(name, values: values), inputs: values.map(input))
     }
 
     /// Associates the true and false entries with concrete representatives, in that order.
     public init(_ name: String, yes: Input, no: Input) where Value == Bool {
-        self.rowColumn = RuleEntryColumn(ConditionValues(name, values: [true, false]))
-        self.inputs = [yes, no]
+        self.init(domain: ConditionValues(name, values: [true, false]), inputs: [yes, no])
     }
 
-    private init(rowColumn: RuleEntryColumn<Value>, inputs: [Input]) {
-        self.rowColumn = rowColumn
+    private init(domain: ConditionValues<Value>, inputs: [Input]) {
+        self.init(domain: domain, inputs: inputs, entry: domain.entry(for:))
+    }
+
+    private init(domain: any RuleColumnDomain, inputs: [Input], entry: @escaping @Sendable (Value) -> RuleEntry) {
+        self.domain = domain
         self.inputs = inputs
+        self.entry = entry
     }
 
     /// Accepts an exact match or `.any` in this column of a positional rule.
@@ -39,6 +42,11 @@ public struct RuleColumn<Value: Hashable & Sendable, Input: Sendable>: Sendable 
     /// Use `.value(nil)` to match only nil in an optional column. The operation still
     /// receives the original representative input for each matching value.
     public func allowingWildcard() -> RuleColumn<RuleMatch<Value>, Input> {
-        RuleColumn<RuleMatch<Value>, Input>(rowColumn: rowColumn.allowingWildcard(), inputs: inputs)
+        RuleColumn<RuleMatch<Value>, Input>(domain: domain, inputs: inputs) { [entry] match in
+            switch match {
+            case .any: .any
+            case let .value(value): entry(value)
+            }
+        }
     }
 }

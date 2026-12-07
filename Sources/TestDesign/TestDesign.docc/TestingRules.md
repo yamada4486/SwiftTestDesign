@@ -20,7 +20,7 @@ private enum Service: CaseIterable, Sendable {
     case standard, express
 }
 
-private struct Order: Hashable, Sendable {
+private struct Order {
     let destination: Destination
     let service: Service
     let isMember: Bool
@@ -307,45 +307,9 @@ func catalogSearchReturnsTheExpectedNumberOfTitles() async {
 }
 ```
 
-## Classify existing inputs
-
-If you already have orders, create a ``DecisionTable`` and use a ``DecisionCondition`` for each property or predicate that determines the fee. Call `.allowingWildcard()` on each positional condition that uses `.any`, just as you would for a ``RuleColumn``. In a table that uses named `conditionValues:` entries, use `condition.is(value)` for an exact match and `condition.any` for a wildcard.
-
-```swift
-@Test
-func eachOrderReceivesTheFeeForItsMatchingRule() async {
-    let table = DecisionTable<Order, Decimal>(
-        DecisionCondition("Destination", \Order.destination),
-        DecisionCondition("Service", \Order.service),
-        DecisionCondition("Member", \Order.isMember).allowingWildcard(),
-        DecisionCondition("Subtotal of at least $30", isSatisfiedBy: { $0.subtotalInDollars >= 30 })
-            .allowingWildcard()
-    ) {
-        RuleRow(.domestic, .standard, true, .any, action: 0)
-        RuleRow(.domestic, .standard, false, true, action: 0)
-        RuleRow(.domestic, .standard, false, false, action: 5)
-        RuleRow(.domestic, .express, .any, .any, action: 10)
-        RuleRow(.international, .standard, .any, .any, action: 15)
-        RuleRow(.international, .express, .any, .any, action: 25)
-    }
-
-    let orders = [
-        Order(destination: .domestic, service: .standard, isMember: true, subtotalInDollars: 12),
-        Order(destination: .domestic, service: .standard, isMember: false, subtotalInDollars: 45),
-        Order(destination: .domestic, service: .standard, isMember: false, subtotalInDollars: 18),
-        Order(destination: .domestic, service: .express, isMember: false, subtotalInDollars: 22),
-        Order(destination: .international, service: .standard, isMember: false, subtotalInDollars: 37),
-        Order(destination: .international, service: .express, isMember: true, subtotalInDollars: 55)
-    ]
-    await #verifyRules(table, inputs: orders, perform: { $0.shippingFeeInDollars })
-}
-```
-
-The generated test exercises all 16 representative combinations. Here the macro checks the six supplied orders, one per rule. A nonmember's $45 domestic standard order exercises the same rule as the $30 boundary case. Duplicate inputs, uncovered rules that supply an outcome, and inputs that match an infeasible rule cause validation to fail before calculating any fees.
-
 ## Diagnose gaps and overlaps
 
-`#verifyRules` validates the table before running any cases. To check the rules before you have test inputs, call ``DecisionTable/validate()`` directly.
+`#verifyRules` validates the table before running any cases.
 
 - Omit the fallback when the policy has no default outcome. If a combination is missing a rule, ``TestDesignError`` identifies the condition values. If several explicit rules match, the error identifies the overlapping rules.
 - Document an impossible combination with `infeasibleBecause:` and explain what prevents it. When generating cases from columns, the verifier skips that combination.

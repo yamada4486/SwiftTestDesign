@@ -14,21 +14,6 @@
 @freestanding(expression)
 public macro verifyRules<Table: RuleTable>(_ table: Table) = #externalMacro(module: "TestDesignMacros", type: "VerifyRulesMacro")
 
-/// Verifies each supplied decision-table input against its expected outcome using equality.
-@freestanding(expression)
-public macro verifyRules<Input, Outcome: Equatable>(
-    _ table: DecisionTable<Input, Outcome>, inputs: [Input],
-    perform: nonisolated(nonsending) (Input) async throws -> Outcome
-) = #externalMacro(module: "TestDesignMacros", type: "VerifyRulesMacro")
-
-/// Verifies each supplied decision-table input with a custom comparison.
-@freestanding(expression)
-public macro verifyRules<Input, Actual, Outcome>(
-    _ table: DecisionTable<Input, Outcome>, inputs: [Input],
-    perform: nonisolated(nonsending) (Input) async throws -> Actual,
-    expect: nonisolated(nonsending) (Actual, Outcome) async throws -> Bool
-) = #externalMacro(module: "TestDesignMacros", type: "VerifyRulesMacro")
-
 /// Checks a transition table and records a Swift Testing expectation for each cell.
 ///
 /// Import `Testing` in the test file. Each failing cell identifies its source

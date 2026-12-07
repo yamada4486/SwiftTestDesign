@@ -82,23 +82,6 @@ struct VerifyRulesTests {
     }
 
     @Test
-    func verifiesEachInputPropertyAgainstItsExpectedOutcomeInOrder() async {
-        let table = DecisionTable(
-            DecisionCondition("Character count", values: [0, 1, 2], evaluating: \String.count)
-        ) {
-            RuleRow(0, action: true)
-            RuleRow.otherwise(false)
-        }
-        let inputs = ["AB", "", "A", "B"]
-        var verified: [String] = []
-        await #verifyRules(table, inputs: inputs, perform: { text in
-            verified.append(text)
-            return text.isEmpty
-        })
-        #expect(verified == inputs)
-    }
-
-    @Test
     func checksANonEquatableOutcomeBeforePerformingTheNextOperation() async {
         struct Expected: Sendable {
             let minimum: Int

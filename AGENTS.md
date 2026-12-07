@@ -16,7 +16,7 @@ Use Swift 6.4 or later. The minimum deployment target on `main` is version 26 ac
 
 ## Coding Style and Naming
 
-Use four spaces per indentation level. The repository has no formatter or linter configuration, so match the surrounding Swift code. Use UpperCamelCase for types such as `DecisionTable` and lowerCamelCase for functions, properties, and macros such as `#verifyRules`. Preserve the `perform:` and `expect:` argument labels across related overloads.
+Use four spaces per indentation level. The repository has no formatter or linter configuration, so match the surrounding Swift code. Use UpperCamelCase for types such as `RuleTable` and lowerCamelCase for functions, properties, and macros such as `#verifyRules`. Preserve the `perform:` and `expect:` argument labels across related overloads.
 
 ## Testing Guidelines
 

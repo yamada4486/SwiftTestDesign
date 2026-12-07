@@ -1,5 +1,5 @@
 //
-//  DecisionTableWidth.swift
+//  RuleTableWidth.swift
 //  SwiftTestDesign
 //
 //  Created by yamada4486 on 2026/12/03.
@@ -7,45 +7,8 @@
 
 import TestDesign
 
-private func checkDecisionTableWidth() {
-    let positive = DecisionCondition<Int, Bool>("Positive") { $0 > 0 }
-    let even = DecisionCondition<Int, Bool>("Even", isSatisfiedBy: { $0.isMultiple(of: 2) })
-    _ = DecisionTable(
-        conditions: [positive, even],
-        rules: [.init(conditionValues: [positive.any, even.any], action: true)]
-    )
-
-    _ = DecisionTable(
-        conditions: [positive, even],
-        rules: [.init(conditionValues: [positive.any], action: true)] // expected-error {{expected '2' elements in inline array literal, but got '1'}}
-    )
-    _ = DecisionTable(
-        conditions: [positive],
-        rules: [.init(conditionValues: [positive.any, even.any], action: true)] // expected-error {{expected '1' elements in inline array literal, but got '2'}}
-    )
-
-    let pair = DecisionRule(conditionValues: [positive.any, even.any], action: true)
-    _ = DecisionTable(conditions: [positive], rules: [pair]) // expected-error {{expected '2' elements in inline array literal, but got '1'}}
-}
-
 private enum Size: CaseIterable { case small }
 private enum Region: CaseIterable { case local }
-
-private struct Shipment: Hashable {
-    let size: Size
-    let region: Region
-}
-
-private func checkDecisionTableColumnTypes() {
-    let size = DecisionCondition("Size", \Shipment.size)
-    let region = DecisionCondition("Region", \Shipment.region)
-    _ = DecisionTable(size, region) { RuleRow(.small, .local, action: 100) }
-    _ = DecisionTable(size, region.allowingWildcard()) { RuleRow(.small, .any, action: 100) }
-
-    _ = DecisionTable(size, region) { RuleRow(.local, .small, action: 100) } // expected-error {{type 'Size' has no member 'local'}} expected-error {{type 'Region' has no member 'small'}}
-    let oneColumn = RuleRow(Size.small, action: 100)
-    _ = DecisionTable(size, region) { oneColumn } // expected-error {{pack expansion requires that 'Size' and 'Size, Region' have the same shape}}
-}
 
 private struct ParcelTable: RuleTable {
     typealias Fields = (RuleMatch<Bool>, Region)

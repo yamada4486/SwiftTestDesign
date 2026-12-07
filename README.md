@@ -277,9 +277,9 @@ Then add the `TestDesign` product to your test target's dependencies.
 
 ## Migrating from 0.1.0
 
-For decision tables, rename `Column` to `RuleColumn`, `Rule` to `RuleRow`, `Condition` to `DecisionCondition`, and `DecisionMatch` to `RuleMatch`. Replace `Otherwise(outcome)` with `.otherwise(outcome)` in a row array or `RuleRow.otherwise(outcome)` in a rule builder.
+For decision tables, rename `Column` to `RuleColumn`, `Rule` to `RuleRow`, and `DecisionMatch` to `RuleMatch`. Replace `Otherwise(outcome)` with `.otherwise(outcome)` in a row array or `RuleRow.otherwise(outcome)` in a rule builder.
 
-Replace `try verifyRules(...)` with `await #verifyRules(table)` for generated cases. For a `DecisionTable` and existing inputs, call `await #verifyRules(table, inputs: orders, perform: operation)`.
+Replace `try verifyRules(...)` with `await #verifyRules(table)` in a test with a `RuleTable`.
 
 The old `verifyTransitions` ran a sequence of `Event` or `AsyncEvent` values in declaration order. To migrate a sequence to a table, describe the observable states with `TransitionStates` and declare the expected changes in a `TransitionTable`. Pass the table, a fresh subject factory, and the event handler to `#verifyTransitions`. Each state and event pair runs on its own subject. For tests that depend on one particular history, write the sequence and its assertions directly in a Swift Testing test.
 
@@ -287,15 +287,15 @@ When a transition's `initial:`, `perform:`, or `expect:` closure is asynchronous
 
 ## Migrating from 0.2.0
 
-- For positional `RuleRow` rules, add `.allowingWildcard()` to each column or condition that uses `.any`. Pass plain values for the other columns. If you declare a row’s type explicitly, use `RuleMatch<Value>` for each marked column. For example, a row with an `Int` outcome, an exact `Destination`, and a wildcard-enabled `Bool` has type `RuleRow<Int, Destination, RuleMatch<Bool>>`.
+- For positional `RuleRow` rules, add `.allowingWildcard()` to each column that uses `.any`. Pass plain values for the other columns. If you declare a row’s type explicitly, use `RuleMatch<Value>` for each marked column. For example, a row with an `Int` outcome, an exact `Destination`, and a wildcard-enabled `Bool` has type `RuleRow<Int, Destination, RuleMatch<Bool>>`.
 - Remove the `matching:` label from `RuleRow` calls. For example, write `RuleRow(.any, action: 0)` for a wildcard-enabled column.
-- If your custom result builder conformed to `RulePatternBuilding`, remove the conformance and implement `buildExpression(_:)` on the builder to return `[rule(for: row)]`.
 - Rename `TransitionTableDefinition` to `TransitionTable` wherever you declare states and transition rules.
 - Move the former `TransitionTable` or `AsyncTransitionTable` initializer's arguments directly into `#verifyTransitions(table, initial: makeSubject, perform: send)`. Include `expect:` if you check the event handler's result. This also replaces the generic `TransitionTable<Execution>` on earlier revisions of `main`.
 - Replace `RuleTable(columns:rows:perform:)` and `AsyncRuleTable(...)` with a type conforming to `RuleTable`. Move the column and row declarations into `columns` and `rows`. Move the operation into `perform(_:)`. Multiple columns pass their inputs as one tuple. For wildcard or mapped columns, declare the row cell types in `Fields`.
 - If you supplied an array of columns, declare each `RuleColumn` on its own line. Replace each `RuleArrayRow` with a `RuleRow` that takes one argument per column. For example, a row with two Boolean cells becomes `RuleRow(true, .any, action: 0)` when the second column allows wildcards. Its table declares `Fields` as `(Bool, RuleMatch<Bool>)`.
 - For custom comparisons, move the comparison into `expect(_:_:)`. For a key-path comparison such as `\.shippingFeeInDollars`, compare `actual.shippingFeeInDollars == expected` in that method.
-- Mark the test `async` and call `await #verifyRules(table)` for both synchronous and asynchronous methods. For the old `RuleTable(_:inputs:perform:)` initializer, pass the `DecisionTable`, `inputs:`, and `perform:` directly to `await #verifyRules`. Include `expect:` for a custom comparison.
+- Mark the test `async` and call `await #verifyRules(table)` for both synchronous and asynchronous methods.
+- To check an existing collection of fixtures, pair each input with its expected outcome and pass the cases to a parameterized Swift Testing test using `@Test(arguments:)`.
 
 ## Run the tests
 

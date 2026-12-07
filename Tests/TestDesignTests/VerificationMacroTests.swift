@@ -10,7 +10,7 @@ import Testing
 
 struct VerificationMacroTests {
     @Test
-    func aStaticDecisionTableCanBeSelectedAtTheMacroInvocation() async {
+    func aStaticRuleTableCanBeSelectedAtTheMacroInvocation() async {
         await #verifyRules(
             .shipping // Shared policy fixture.
         )
