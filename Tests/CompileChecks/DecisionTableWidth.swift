@@ -61,7 +61,7 @@ private func checkVerificationArgumentTypes() {
     _ = RuleTable(columns: mixed, rows: { RuleRow(.any, .any, action: 100) }, perform: perform) // expected-error {{type 'Region' has no member 'any'}}
     let patterns = RuleColumns(heavyParcel.allowingWildcard(), region.allowingWildcard())
     _ = RuleTable(columns: patterns, rows: [.init(.any, .value(.local), action: 100)], perform: perform)
-    _ = RuleTable(columns: patterns, rows: [.init(matching: .any, .any, action: 100)], perform: perform)
+    _ = RuleTable(columns: patterns, rows: [.init(.any, .any, action: 100)], perform: perform)
     _ = RuleTable(columns: patterns, rows: [.init(.any, .value(false), action: 100)], perform: perform) // expected-error {{cannot convert value of type 'Bool' to expected argument type 'Region'}}
 
     let threeColumns: RuleRow<Int, Bool, Region, Bool> = .init(true, .local, false, action: 100)

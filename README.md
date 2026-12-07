@@ -205,7 +205,7 @@ func shippingFeesMatchAllSixteenCombinations() {
 
 The six rows specify the fees. The four columns generate the 16 orders, and `#verifyRules` calls the same policy method for each one. Remove the $5 row and the verifier identifies the uncovered domestic standard order for a nonmember at $29.99. It also reports overlapping rows before calling the policy.
 
-If the fee is a property of an order, use `perform: Order.init, expect: \.shippingFeeInDollars` to check the same rates. The row builder, `.allowingWildcard()`, and key-path `expect:` were added after `0.2.0`. On `0.2.0`, declare plain columns, wrap exact cells of wildcard rows in `.value(...)`, and pass the rows as an array. [Decision-rule guide](Sources/TestDesign/TestDesign.docc/TestingRules.md)
+If the fee is a property of an order, use `perform: Order.init, expect: \.shippingFeeInDollars` to check the same rates. The `rows:` builder on `RuleTable`, `.allowingWildcard()`, and key-path `expect:` were added after `0.2.0`. To run the shipping example on `0.2.0`, declare plain columns, wrap the enum cases in `.value(...)` in rows that use `.any`, and pass the rows as an array. [Decision-rule guide](Sources/TestDesign/TestDesign.docc/TestingRules.md)
 
 The guide also shows how to [pass a binary operator](Sources/TestDesign/TestDesign.docc/TestingRules.md#pass-an-operator), [compare with a tolerance](Sources/TestDesign/TestDesign.docc/TestingRules.md#compare-with-a-tolerance), and [check a property of an async result](Sources/TestDesign/TestDesign.docc/TestingRules.md#check-a-property-of-an-asynchronous-result).
 
@@ -282,6 +282,8 @@ When a rule's `perform:` or `expect:` closure is asynchronous, pass it to `RuleT
 ## Migrating from 0.2.0
 
 - For positional `RuleRow` rules, add `.allowingWildcard()` to each column or condition that uses `.any`. Pass plain values for the other columns. If you declare a row’s type explicitly, use `RuleMatch<Value>` for each marked column. For example, a row with an `Int` outcome, an exact `Destination`, and a wildcard-enabled `Bool` has type `RuleRow<Int, Destination, RuleMatch<Bool>>`.
+- Remove the `matching:` label from `RuleRow` calls. For example, write `RuleRow(.any, action: 0)` for a wildcard-enabled column.
+- If your custom result builder conformed to `RulePatternBuilding`, remove the conformance and implement `buildExpression(_:)` on the builder to return `[rule(for: row)]`.
 - Rename `TransitionTableDefinition` to `TransitionTable` wherever you declare states and transition rules.
 - Move the former `TransitionTable` or `AsyncTransitionTable` initializer's arguments directly into `#verifyTransitions(table, initial: makeSubject, perform: send)`. Include `expect:` if you check the event handler's result. This also replaces the generic `TransitionTable<Execution>` on earlier revisions of `main`.
 - Replace `AsyncRuleTable(...)` with `RuleTable(...)`. Swift infers synchronous or asynchronous verification from the closures you pass.

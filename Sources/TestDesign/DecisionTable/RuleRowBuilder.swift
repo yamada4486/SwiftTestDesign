@@ -17,11 +17,6 @@ public struct RuleRow<Outcome: Sendable, each Value: Hashable & Sendable>: Senda
         self.init(values: (repeat each values), disposition: .outcome(action))
     }
 
-    /// Specifies an action with explicitly labeled positional entries.
-    public init(matching values: repeat each Value, action: Outcome) {
-        self.init(repeat each values, action: action)
-    }
-
     /// Identifies an impossible combination and explains why it cannot occur.
     public init(_ values: repeat each Value, infeasibleBecause reason: String) {
         self.init(values: (repeat each values), disposition: .infeasible(reason))
@@ -53,22 +48,6 @@ public struct RuleRow<Outcome: Sendable, each Value: Hashable & Sendable>: Senda
         }
         return RuleSpecification(entries: entries, disposition: disposition)
     }
-}
-
-/// Adds positional wildcard rows to a decision-table builder.
-public protocol RulePatternBuilding {
-    /// A row containing a match for each column.
-    associatedtype PatternRow
-    /// A rule expressed in the value types of the columns.
-    associatedtype Row
-
-    /// Converts the positional matches into a rule for the table.
-    static func rule(for row: PatternRow) -> Row
-}
-
-extension RulePatternBuilding {
-    /// Collects a row of positional matches.
-    public static func buildExpression(_ row: PatternRow) -> [Row] { [rule(for: row)] }
 }
 
 /// Collects the rows of a decision table in their declaration order.
