@@ -10,7 +10,7 @@ import Testing
 
 struct RuleTableTests {
     @Test
-    func combinesLoopGeneratedRulesWithSurroundingRules() {
+    func combinesLoopGeneratedRulesWithSurroundingRules() async {
         struct Order: Hashable {
             let member: Bool
             let books: Int
@@ -27,14 +27,14 @@ struct RuleTableTests {
             RuleRow.otherwise(0)
         }
         let inputs = [true, false].flatMap { member in (1...3).map { Order(member: member, books: $0) } }
-        #verifyRules(RuleTable(table, inputs: inputs) { order in
+        await #verifyRules(table, inputs: inputs, perform: { order in
             if order.books == 1 { return order.member ? 10 : 0 }
             return order.member ? 20 : 30
         })
     }
 
     @Test
-    func anEmptyLoopLeavesAnUncoveredCaseThatFailsBeforeExecution() {
+    func anEmptyLoopLeavesAnUncoveredCaseThatFailsBeforeExecution() async {
         let table = DecisionTable(DecisionCondition("Books", values: [1, 2], evaluating: { (value: Int) in value })) {
             RuleRow(1, action: 10)
             for count in [Int]() {
@@ -42,8 +42,8 @@ struct RuleTableTests {
             }
         }
         var performed: [Int] = []
-        let failures = verificationFailures {
-            #verifyRules(RuleTable(table, inputs: [1, 2]) { count in
+        let failures = await verificationFailures {
+            await #verifyRules(table, inputs: [1, 2], perform: { count in
                 performed.append(count)
                 return count
             })
@@ -54,98 +54,148 @@ struct RuleTableTests {
 
     @Test
     func passesMappedRepresentativeInputsToTheAsyncOperation() async {
-        let readings = Readings()
-        let columns = RuleColumns(RuleColumn("Length (m)", values: [1, 2, 3]) { $0 * 100 })
-        let table = RuleTable(columns: columns) {
-            for meters in 1...3 {
-                RuleRow(meters, action: meters * 100)
+        struct Lengths: RuleTable {
+            let readings = Readings()
+
+            var columns: some RuleColumns {
+                RuleColumn("Length (m)", values: [1, 2, 3]) { $0 * 100 }
             }
-        } perform: { centimeters in
-            await readings.record(centimeters)
+
+            var rows: some RuleRows {
+                for meters in 1...3 {
+                    RuleRow(meters, action: meters * 100)
+                }
+            }
+
+            func perform(_ centimeters: Int) async -> Int {
+                await readings.record(centimeters)
+            }
         }
+
+        let table = Lengths()
         await #verifyRules(table)
-        #expect(await readings.centimeters == [100, 200, 300])
+        #expect(await table.readings.centimeters == [100, 200, 300])
     }
 
     @Test
-    func appliesExplicitAndFallbackRulesInColumnDeclarationOrder() {
-        let columns = RuleColumns {
-            RuleColumn("Member", yes: "has a card", no: "no card").allowingWildcard()
-            RuleColumn("Books", values: [3, 1, 2])
-        }
-        var inputs: [(String, Int)] = []
-        let table = RuleTable(columns: columns, rows: [.init(.any, 3, action: 30), .init(true, 1, action: 10), .otherwise(0)]) { membership, count in
-            inputs.append((membership, count))
-            if count == 3 { return 30 }
-            return membership == "has a card" && count == 1 ? 10 : 0
-        }
-        #verifyRules(table)
+    func appliesExplicitAndFallbackRulesInColumnDeclarationOrder() async {
+        final class Orders: RuleTable {
+            typealias Fields = (RuleMatch<Bool>, Int)
 
+            var inputs: [(String, Int)] = []
+
+            var columns: some RuleColumns {
+                RuleColumn("Member", yes: "has a card", no: "no card").allowingWildcard()
+                RuleColumn("Books", values: [3, 1, 2])
+            }
+
+            var rows: some RuleRows {
+                RuleRow(.any, 3, action: 30)
+                RuleRow(true, 1, action: 10)
+                RuleRow.otherwise(0)
+            }
+
+            func perform(_ input: (String, Int)) -> Int {
+                inputs.append(input)
+                let (membership, count) = input
+                if count == 3 { return 30 }
+                return membership == "has a card" && count == 1 ? 10 : 0
+            }
+        }
+
+        let table = Orders()
+        await #verifyRules(table)
         let expectedInputs = [
             ("has a card", 3), ("has a card", 1), ("has a card", 2),
             ("no card", 3), ("no card", 1), ("no card", 2)
         ]
-        #expect(inputs.elementsEqual(expectedInputs, by: ==))
+        #expect(table.inputs.elementsEqual(expectedInputs, by: ==))
     }
 
     @Test
-    func stringAndFloatingPointLiteralsMatchExactValuesAlongsideWildcards() {
-        let editionNumber = 2
-        let columns = RuleColumns {
-            RuleColumn("Edition", values: ["Standard", "Edition 2"]).allowingWildcard()
-            RuleColumn("Weight (kg)", values: [0.5, 1.5]).allowingWildcard()
-            RuleColumn("Gift wrapped", values: [false, true]).allowingWildcard()
+    func stringAndFloatingPointLiteralsMatchExactValuesAlongsideWildcards() async {
+        struct Editions: RuleTable {
+            typealias Fields = (RuleMatch<String>, RuleMatch<Double>, RuleMatch<Bool>)
+
+            let editionNumber = 2
+
+            var columns: some RuleColumns {
+                RuleColumn("Edition", values: ["Standard", "Edition 2"]).allowingWildcard()
+                RuleColumn("Weight (kg)", values: [0.5, 1.5]).allowingWildcard()
+                RuleColumn("Gift wrapped", values: [false, true]).allowingWildcard()
+            }
+
+            var rows: some RuleRows {
+                RuleRow("Standard", 0.5, .any, action: 1)
+                RuleRow("Edition \(editionNumber)", .any, true, action: 2)
+                RuleRow.otherwise(0)
+            }
+
+            func perform(_ input: (String, Double, Bool)) -> Int {
+                let (edition, weight, wrapped) = input
+                if edition == "Standard", weight == 0.5 { return 1 }
+                return edition == "Edition 2" && wrapped ? 2 : 0
+            }
         }
-        @RuleRowBuilder<Int, RuleMatch<String>, RuleMatch<Double>, RuleMatch<Bool>>
-        var rules: [RuleRow<Int, RuleMatch<String>, RuleMatch<Double>, RuleMatch<Bool>>] {
-            RuleRow("Standard", 0.5, .any, action: 1)
-            RuleRow("Edition \(editionNumber)", .any, true, action: 2)
-            RuleRow.otherwise(0)
-        }
-        let table = RuleTable(columns: columns, rows: rules) { edition, weight, wrapped in
-            if edition == "Standard", weight == 0.5 { return 1 }
-            return edition == "Edition 2" && wrapped ? 2 : 0
-        }
-        #verifyRules(table)
+
+        await #verifyRules(Editions())
     }
 
     @Test
-    func matchesCharacterUnicodeScalarAndFloatLiteralsByColumnType() {
-        let columns = RuleColumns {
-            RuleColumn("Suit", values: ["♥️", "♠️"] as [Character]).allowingWildcard()
-            RuleColumn("Grade", values: ["A", "B"] as [Unicode.Scalar]).allowingWildcard()
-            RuleColumn("Multiplier", values: [0.5, 1.5] as [Float]).allowingWildcard()
+    func matchesCharacterUnicodeScalarAndFloatLiteralsByColumnType() async {
+        struct Cards: RuleTable {
+            typealias Fields = (RuleMatch<Character>, RuleMatch<Unicode.Scalar>, RuleMatch<Float>)
+
+            var columns: some RuleColumns {
+                RuleColumn("Suit", values: ["♥️", "♠️"] as [Character]).allowingWildcard()
+                RuleColumn("Grade", values: ["A", "B"] as [Unicode.Scalar]).allowingWildcard()
+                RuleColumn("Multiplier", values: [0.5, 1.5] as [Float]).allowingWildcard()
+            }
+
+            var rows: some RuleRows {
+                RuleRow("♥️", "A", .any, action: 1)
+                RuleRow(.any, "B", 1.5, action: 2)
+                RuleRow.otherwise(0)
+            }
+
+            func perform(_ input: (Character, Unicode.Scalar, Float)) -> Int {
+                let (suit, grade, multiplier) = input
+                if suit == "♥️", grade == "A" { return 1 }
+                return grade == "B" && multiplier == 1.5 ? 2 : 0
+            }
         }
-        @RuleRowBuilder<Int, RuleMatch<Character>, RuleMatch<Unicode.Scalar>, RuleMatch<Float>>
-        var rules: [RuleRow<Int, RuleMatch<Character>, RuleMatch<Unicode.Scalar>, RuleMatch<Float>>] {
-            RuleRow("♥️", "A", .any, action: 1)
-            RuleRow(.any, "B", 1.5, action: 2)
-            RuleRow.otherwise(0)
-        }
-        let table = RuleTable(columns: columns, rows: rules) { suit, grade, multiplier in
-            if suit == "♥️", grade == "A" { return 1 }
-            return grade == "B" && multiplier == 1.5 ? 2 : 0
-        }
-        #verifyRules(table)
+
+        await #verifyRules(Cards())
     }
 
     @Test
-    func wildcardsMatchAllOptionalValuesAndExplicitNilMatchesOnlyNil() {
-        let columns = RuleColumns {
-            RuleColumn("Member", values: [true, false])
-            RuleColumn("Books", values: [nil, 1]).allowingWildcard()
+    func wildcardsMatchAllOptionalValuesAndExplicitNilMatchesOnlyNil() async {
+        struct Orders: RuleTable {
+            typealias Fields = (Bool, RuleMatch<Int?>)
+
+            var columns: some RuleColumns {
+                RuleColumn("Member", values: [true, false])
+                RuleColumn("Books", values: [nil, 1]).allowingWildcard()
+            }
+
+            var rows: some RuleRows {
+                RuleRow(true, .any, action: 10)
+                RuleRow(false, .value(nil), action: 20)
+                RuleRow.otherwise(30)
+            }
+
+            func perform(_ input: (Bool, Int?)) -> Int {
+                let (member, books) = input
+                if member { return 10 }
+                return books == nil ? 20 : 30
+            }
         }
-        let table = RuleTable(columns: columns, rows: [
-            .init(true, .any, action: 10), .init(false, .value(nil), action: 20), .otherwise(30)
-        ]) { member, books in
-            if member { return 10 }
-            return books == nil ? 20 : 30
-        }
-        #verifyRules(table)
+
+        await #verifyRules(Orders())
     }
 
     @Test
-    func optionalConditionMatchesBareNilAlongsideAWildcardCondition() {
+    func optionalConditionMatchesBareNilAlongsideAWildcardCondition() async {
         struct Order: Hashable {
             let coupon: Int?
             let isMember: Bool
@@ -162,116 +212,222 @@ struct RuleTableTests {
         let orders = [nil, 1].flatMap { coupon in
             [false, true].map { Order(coupon: coupon, isMember: $0) }
         }
-        #verifyRules(RuleTable(table, inputs: orders) { order in
+        await #verifyRules(table, inputs: orders, perform: { order in
             guard order.coupon != nil else { return 0 }
             return order.isMember ? 20 : 10
         })
     }
 
     @Test
-    func singleOptionalColumnMatchesNilBeforeApplyingTheFallback() {
-        let columns = RuleColumns(RuleColumn("Books", values: [nil, 1]))
-        let table = RuleTable(columns: columns, rows: [.init(nil, action: 10), .otherwise(20)]) { books in
-            books == nil ? 10 : 20
+    func singleOptionalColumnMatchesNilBeforeApplyingTheFallback() async {
+        struct Books: RuleTable {
+            var columns: some RuleColumns {
+                RuleColumn("Books", values: [nil, 1])
+            }
+
+            var rows: some RuleRows {
+                RuleRow(nil, action: 10)
+                RuleRow.otherwise(20)
+            }
+
+            func perform(_ books: Int?) -> Int { books == nil ? 10 : 20 }
         }
-        #verifyRules(table)
+
+        await #verifyRules(Books())
     }
 
     @Test
-    func exactRuleMatchColumnTreatsAnyAsADomainValue() {
-        let columns = RuleColumns(RuleColumn("Selection", values: [RuleMatch<Int>.any, .value(1)]))
-        let table = RuleTable(columns: columns, rows: [.init(.any, action: true), .otherwise(false)]) { selection in
-            selection == .any
+    func exactRuleMatchColumnTreatsAnyAsADomainValue() async {
+        struct Selections: RuleTable {
+            var columns: some RuleColumns {
+                RuleColumn("Selection", values: [RuleMatch<Int>.any, .value(1)])
+            }
+
+            var rows: some RuleRows {
+                RuleRow(.any, action: true)
+                RuleRow.otherwise(false)
+            }
+
+            func perform(_ selection: RuleMatch<Int>) -> Bool { selection == .any }
         }
-        #verifyRules(table)
+
+        await #verifyRules(Selections())
     }
 
     @Test(arguments: [(nil, 7), (7, nil)] as [(Int?, Int?)])
-    func singleColumnTablesAcceptNilForExplicitAndFallbackOutcomes(_ action: Int?, _ fallback: Int?) {
-        let columns = RuleColumns(RuleColumn("Saved", values: [false, true]))
-        #verifyRules(RuleTable(columns: columns, rows: [.init(true, action: action), .otherwise(fallback)]) { saved in
-            saved ? action : fallback
-        })
+    func singleColumnTablesAcceptNilForExplicitAndFallbackOutcomes(_ action: Int?, _ fallback: Int?) async {
+        struct SavedItems: RuleTable {
+            let action: Int?
+            let fallback: Int?
+
+            var columns: some RuleColumns {
+                RuleColumn("Saved", values: [false, true])
+            }
+
+            var rows: some RuleRows {
+                RuleRow(true, action: action)
+                RuleRow.otherwise(fallback)
+            }
+
+            func perform(_ saved: Bool) -> Int? { saved ? action : fallback }
+        }
+
+        await #verifyRules(SavedItems(action: action, fallback: fallback))
     }
 
     @Test
-    func reportsTheUncoveredColumnNameAndValueWhenThereIsNoFallback() {
-        let columns = RuleColumns {
-            RuleColumn("Books", values: [1, 2])
-            RuleColumn("Member", values: [true, false]).allowingWildcard()
+    func reportsTheUncoveredColumnNameAndValueWhenThereIsNoFallback() async {
+        struct Orders: RuleTable {
+            typealias Fields = (Int, RuleMatch<Bool>)
+
+            var columns: some RuleColumns {
+                RuleColumn("Books", values: [1, 2])
+                RuleColumn("Member", values: [true, false]).allowingWildcard()
+            }
+
+            var rows: some RuleRows {
+                RuleRow(1, .any, action: 10)
+            }
+
+            func perform(_ input: (Int, Bool)) -> Int {
+                Issue.record("Invalid rules reached the operation.")
+                return 0
+            }
         }
-        var performed: [Int] = []
-        let table = RuleTable(columns: columns, rows: [.init(1, .any, action: 10)]) { count, _ in
-            performed.append(count)
-            return count
-        }
-        let failures = verificationFailures { #verifyRules(table) }
+
+        let table = Orders()
+        let failures = await verificationFailures { await #verifyRules(table) }
         #expect(failures == ["Invalid decision table: No rule matches the combination (Books=2, Member=true)."])
-        #expect(performed.isEmpty)
     }
 
     @Test
-    func rejectsOverlappingExplicitRulesEvenWithAFallback() {
-        let columns = RuleColumns {
-            RuleColumn("Member", values: [true, false]).allowingWildcard()
-            RuleColumn("Books", values: [1, 2])
+    func rejectsOverlappingExplicitRulesEvenWithAFallback() async {
+        struct Orders: RuleTable {
+            typealias Fields = (RuleMatch<Bool>, Int)
+
+            var columns: some RuleColumns {
+                RuleColumn("Member", values: [true, false]).allowingWildcard()
+                RuleColumn("Books", values: [1, 2])
+            }
+
+            var rows: some RuleRows {
+                RuleRow(.any, 1, action: 10)
+                RuleRow(true, 1, action: 20)
+                RuleRow.otherwise(0)
+            }
+
+            func perform(_ input: (Bool, Int)) -> Int {
+                Issue.record("Invalid rules reached the operation.")
+                return 0
+            }
         }
-        var performed: [Int] = []
-        let table = RuleTable(columns: columns, rows: [.init(.any, 1, action: 10), .init(true, 1, action: 20), .otherwise(0)]) { _, count in
-            performed.append(count)
-            return count
-        }
-        let failures = verificationFailures { #verifyRules(table) }
+
+        let table = Orders()
+        let failures = await verificationFailures { await #verifyRules(table) }
         #expect(failures == ["Invalid decision table: Multiple rules (R1, R2) match the combination (Member=true, Books=1)."])
-        #expect(performed.isEmpty)
     }
 
     @Test
-    func rejectsMultipleFallbackRules() {
-        let columns = RuleColumns(RuleColumn("Books", values: [1, 2]))
-        let table = RuleTable(columns: columns, rows: [.init(1, action: 10), .otherwise(0), .otherwise(20)]) { $0 }
-        let failures = verificationFailures { #verifyRules(table) }
+    func rejectsMultipleFallbackRules() async {
+        struct Books: RuleTable {
+            var columns: some RuleColumns {
+                RuleColumn("Books", values: [1, 2])
+            }
+
+            var rows: some RuleRows {
+                RuleRow(1, action: 10)
+                RuleRow.otherwise(0)
+                RuleRow.otherwise(20)
+            }
+
+            func perform(_ books: Int) -> Int { books }
+        }
+
+        let table = Books()
+        let failures = await verificationFailures { await #verifyRules(table) }
         #expect(failures == ["Invalid decision table: The table declares more than one fallback rule."])
     }
 
     @Test
-    func requiresAnInputThatMatchesTheFallbackWhenInputsAreSupplied() {
+    func requiresAnInputThatMatchesTheFallbackWhenInputsAreSupplied() async {
         let table = DecisionTable(DecisionCondition("Available", isSatisfiedBy: { (available: Bool) in available })) {
             RuleRow(true, action: 10)
             RuleRow.otherwise(0)
         }
-        let failures = verificationFailures { #verifyRules(RuleTable(table, inputs: [true]) { $0 ? 10 : 0 }) }
-        #expect(failures == ["Invalid decision table: No test input matches rule R2 (Available=any)."])
-        #verifyRules(RuleTable(table, inputs: [true, false]) { $0 ? 10 : 0 })
-    }
-
-    @Test
-    func skipsInfeasibleCombinationsAndAppliesTheFallbackToTheRest() {
-        let columns = RuleColumns(RuleColumn("Wider than tall", values: [true, false]), RuleColumn("Taller than wide", values: [true, false]))
-        var inputs: [(Bool, Bool)] = []
-        let table = RuleTable(columns: columns, rows: [
-            .otherwise(false), .init(true, true, infeasibleBecause: "Width and height cannot each exceed the other.")
-        ]) { isWide, isTall in
-            inputs.append((isWide, isTall))
-            return isWide && isTall
+        let failures = await verificationFailures {
+            await #verifyRules(table, inputs: [true], perform: { $0 ? 10 : 0 })
         }
-        #verifyRules(table)
-        #expect(inputs.elementsEqual([(true, false), (false, true), (false, false)], by: ==))
+        #expect(failures == ["Invalid decision table: No test input matches rule R2 (Available=any)."])
+        await #verifyRules(table, inputs: [true, false], perform: { $0 ? 10 : 0 })
     }
 
     @Test
-    func reportsUndeclaredRuleValuesEvenWithAFallback() {
-        let columns = RuleColumns(RuleColumn("Books", values: [1, 2]))
-        let table = RuleTable(columns: columns, rows: [.init(3, action: 30), .otherwise(0)]) { $0 }
-        let failures = verificationFailures { #verifyRules(table) }
+    func skipsInfeasibleCombinationsAndAppliesTheFallbackToTheRest() async {
+        final class Dimensions: RuleTable {
+            var inputs: [(Bool, Bool)] = []
+
+            var columns: some RuleColumns {
+                RuleColumn("Wider than tall", values: [true, false])
+                RuleColumn("Taller than wide", values: [true, false])
+            }
+
+            var rows: some RuleRows {
+                RuleRow.otherwise(false)
+                RuleRow(true, true, infeasibleBecause: "Width and height cannot each exceed the other.")
+            }
+
+            func perform(_ input: (Bool, Bool)) -> Bool {
+                inputs.append(input)
+                let (isWide, isTall) = input
+                return isWide && isTall
+            }
+        }
+
+        let table = Dimensions()
+        await #verifyRules(table)
+        #expect(table.inputs.elementsEqual([(true, false), (false, true), (false, false)], by: ==))
+    }
+
+    @Test
+    func reportsUndeclaredRuleValuesEvenWithAFallback() async {
+        struct Books: RuleTable {
+            var columns: some RuleColumns {
+                RuleColumn("Books", values: [1, 2])
+            }
+
+            var rows: some RuleRows {
+                RuleRow(3, action: 30)
+                RuleRow.otherwise(0)
+            }
+
+            func perform(_ books: Int) -> Int { books }
+        }
+
+        let table = Books()
+        let failures = await verificationFailures { await #verifyRules(table) }
         #expect(failures == ["Invalid decision table: Rule R1 uses the undeclared value 3 for condition 'Books'."])
     }
 
     @Test(arguments: [([Int](), "must declare at least one value"), ([1, 1], "declares the value 1 more than once")])
-    func rejectsColumnsWithMissingOrDuplicateValues(_ values: [Int], _ reason: String) {
-        let columns = RuleColumns(RuleColumn("Books", values: values).allowingWildcard())
-        let table = RuleTable(columns: columns, rows: [.init(.any, action: 0)]) { $0 }
-        let failures = verificationFailures { #verifyRules(table) }
+    func rejectsColumnsWithMissingOrDuplicateValues(_ values: [Int], _ reason: String) async {
+        struct Books: RuleTable {
+            typealias Fields = RuleMatch<Int>
+
+            let values: [Int]
+
+            var columns: some RuleColumns {
+                RuleColumn("Books", values: values).allowingWildcard()
+            }
+
+            var rows: some RuleRows {
+                RuleRow(.any, action: 0)
+            }
+
+            func perform(_ books: Int) -> Int { books }
+        }
+
+        let table = Books(values: values)
+        let failures = await verificationFailures { await #verifyRules(table) }
         #expect(failures == ["Invalid decision table: Condition 'Books' \(reason)."])
     }
 

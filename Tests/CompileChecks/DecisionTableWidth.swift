@@ -47,57 +47,109 @@ private func checkDecisionTableColumnTypes() {
     _ = DecisionTable(size, region) { oneColumn } // expected-error {{pack expansion requires that 'Size' and 'Size, Region' have the same shape}}
 }
 
-private func checkVerificationArgumentTypes() {
-    let heavyParcel = RuleColumn("Parcel weighs at least 750 g", yes: 750, no: 749)
-    let region = RuleColumn("Region", values: Region.allCases)
-    let columns = RuleColumns(heavyParcel, region)
-    let perform: (Int, Region) -> Int = { grams, _ in grams }
+private struct ParcelTable: RuleTable {
+    typealias Fields = (RuleMatch<Bool>, Region)
 
-    _ = RuleTable(columns: columns, rows: [.init(true, .local, action: 100)], perform: perform)
-    _ = RuleTable(columns: columns, rows: [.init(true, .any, action: 100)], perform: perform) // expected-error {{type 'Region' has no member 'any'}}
+    var columns: some RuleColumns {
+        RuleColumn("Parcel weighs at least 750 g", yes: 750, no: 749).allowingWildcard()
+        RuleColumn("Region", values: Region.allCases)
+    }
 
-    let mixed = RuleColumns(heavyParcel.allowingWildcard(), region)
-    _ = RuleTable(columns: mixed, rows: [.init(.any, .local, action: 100)], perform: perform)
-    _ = RuleTable(columns: mixed, rows: { RuleRow(.any, .any, action: 100) }, perform: perform) // expected-error {{type 'Region' has no member 'any'}}
-    let patterns = RuleColumns(heavyParcel.allowingWildcard(), region.allowingWildcard())
-    _ = RuleTable(columns: patterns, rows: [.init(.any, .value(.local), action: 100)], perform: perform)
-    _ = RuleTable(columns: patterns, rows: [.init(.any, .any, action: 100)], perform: perform)
-    _ = RuleTable(columns: patterns, rows: [.init(.any, .value(false), action: 100)], perform: perform) // expected-error {{cannot convert value of type 'Bool' to expected argument type 'Region'}}
+    var rows: some RuleRows {
+        RuleRow(true, .local, action: 100)
+        RuleRow(.any, .local, action: 100)
+    }
 
-    let threeColumns: RuleRow<Int, Bool, Region, Bool> = .init(true, .local, false, action: 100)
-    _ = RuleTable(columns: columns, rows: [threeColumns], perform: perform) // expected-error {{cannot convert value of type 'RuleRow<Int, Bool, Region, Bool>' to expected element type}} expected-note {{arguments to generic parameter 'Value'}}
+    func perform(_ input: (Int, Region)) -> Int {
+        let _: Bool = input.0 // expected-error {{type 'Int' cannot be used as a boolean}}
+        return input.0
+    }
 
-    _ = RuleTable(columns: columns, rows: [.otherwise(0)]) { grams, _ in
-        let _: Bool = grams // expected-error {{type 'Int' cannot be used as a boolean}}
-        return grams
+    @RuleTableRowBuilder<Self>
+    var wildcardInExactColumn: some RuleRows {
+        RuleRow(.any, .any, action: 100) // expected-error {{type 'Region' has no member 'any'}}
+    }
+
+    @RuleTableRowBuilder<Self>
+    var tooManyEntries: some RuleRows {
+        RuleRow(true, Region.local, false, action: 100) // expected-error {{pack expansion requires that 'Bool, Region, Bool' and 'RuleMatch<Bool>, Region' have the same shape}}
     }
 }
 
-private func checkLiteralColumnTypes() {
-    let columns = RuleColumns {
+private struct WildcardParcelTable: RuleTable {
+    typealias Fields = (RuleMatch<Bool>, RuleMatch<Region>)
+
+    var columns: some RuleColumns {
+        RuleColumn("Parcel weighs at least 750 g", yes: 750, no: 749).allowingWildcard()
+        RuleColumn("Region", values: Region.allCases).allowingWildcard()
+    }
+
+    var rows: some RuleRows {
+        RuleRow(.any, .value(.local), action: 100)
+        RuleRow(.any, .any, action: 100)
+    }
+
+    func perform(_ input: (Int, Region)) -> Int { input.0 }
+
+    @RuleTableRowBuilder<Self>
+    var wrongWildcardValue: some RuleRows {
+        RuleRow(.any, .value(false), action: 100) // expected-error {{cannot convert value of type 'Bool' to expected argument type 'Region'}}
+    }
+}
+
+private struct LiteralTable: RuleTable {
+    typealias Fields = (RuleMatch<Double>, RuleMatch<Int>)
+
+    var columns: some RuleColumns {
         RuleColumn("Weight (kg)", values: [0.5, 1.5]).allowingWildcard()
         RuleColumn("Count", values: [1, 2]).allowingWildcard()
     }
-    let perform: (Double, Int) -> Int = { _, count in count }
-    _ = RuleTable(columns: columns, rows: { RuleRow(.any, 2, action: 0) }, perform: perform)
 
-    // expected-error@+1 {{generic enum 'RuleMatch' requires that 'Double' conform to 'ExpressibleByStringLiteral'}}
-    _ = RuleTable(columns: columns, rows: [.init("0.5", .any, action: 0)], perform: perform)
-    // expected-error@+1 {{generic enum 'RuleMatch' requires that 'Int' conform to 'ExpressibleByFloatLiteral'}}
-    _ = RuleTable(columns: columns, rows: [.init(.any, 1.5, action: 0)], perform: perform)
+    var rows: some RuleRows { RuleRow(.any, 2, action: 0) }
+
+    func perform(_ input: (Double, Int)) -> Int { input.1 }
+
+    @RuleTableRowBuilder<Self>
+    var stringInWeightColumn: some RuleRows {
+        RuleRow("0.5", .any, action: 0) // expected-error {{generic enum 'RuleMatch' requires that 'Double' conform to 'ExpressibleByStringLiteral'}}
+    }
+
+    @RuleTableRowBuilder<Self>
+    var fractionInCountColumn: some RuleRows {
+        RuleRow(.any, 1.5, action: 0) // expected-error {{generic enum 'RuleMatch' requires that 'Int' conform to 'ExpressibleByFloatLiteral'}}
+    }
 }
 
-private func checkColumnBuilderAndArrayRules() {
-    let columns = RuleColumns {
+private struct OrderedColumnsTable: RuleTable {
+    var columns: some RuleColumns {
         RuleColumn("Size", values: Size.allCases)
         RuleColumn("Region", values: Region.allCases)
     }
-    let oneColumn: RuleRow<Int, Size> = .init(.small, action: 0)
-    _ = RuleTable(columns: columns, rows: [oneColumn], perform: { _, _ in 0 }) // expected-error {{cannot convert value of type 'RuleRow<Int, Size>' to expected element type}} expected-note {{arguments to generic parameter 'Value'}}
-    _ = RuleTable(columns: columns, rows: [.init(.small, .local, action: 0)], perform: { _, _ in 0 })
 
-    let perform: (Size, Region) -> Int = { _, _ in 0 }
-    _ = RuleTable(columns: columns, rows: { RuleRow(.small, .local, action: 0) }, perform: perform)
-    _ = RuleTable(columns: columns, rows: { oneColumn }, perform: perform) // expected-error {{pack expansion requires that 'Size' and 'Size, Region' have the same shape}}
-    _ = RuleTable(columns: columns, rows: { RuleRow(.local, .small, action: 0) }, perform: perform) // expected-error {{type 'Size' has no member 'local'}} expected-error {{type 'Region' has no member 'small'}}
+    var rows: some RuleRows { RuleRow(.small, .local, action: 0) }
+
+    func perform(_ input: (Size, Region)) -> Int { 0 }
+
+    @RuleColumnBuilder<Self>
+    var wrongColumnOrder: some RuleColumns { // expected-error 2 {{requires the types '(Size, Region)' and '(Region, Size)' be equivalent}}
+        RuleColumn("Region", values: Region.allCases)
+        RuleColumn("Size", values: Size.allCases)
+    }
+
+    @RuleTableRowBuilder<Self>
+    var reversedCells: some RuleRows {
+        RuleRow(.local, .small, action: 0) // expected-error {{type 'Size' has no member 'local'}} expected-error {{type 'Region' has no member 'small'}}
+    }
+
+    @RuleTableRowBuilder<Self>
+    var missingCell: some RuleRows {
+        let oneColumn = RuleRow(Size.small, action: 0)
+        oneColumn // expected-error {{pack expansion requires that 'Size' and 'Size, Region' have the same shape}}
+    }
+
+    @RuleTableRowBuilder<Self>
+    var missingCellInArray: some RuleRows {
+        let oneColumn = RuleRow(Size.small, action: 0)
+        [oneColumn] // expected-error {{cannot convert value of type 'RuleRow<Int, Size>' to expected element type}} expected-note {{arguments to generic parameter 'Value'}}
+    }
 }

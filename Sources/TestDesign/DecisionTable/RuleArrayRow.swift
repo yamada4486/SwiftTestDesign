@@ -9,8 +9,8 @@
 ///
 /// The number of entries is checked against the number of columns before execution.
 public struct RuleArrayRow<Value: Hashable & Sendable, Outcome: Sendable>: Sendable {
-    private let matches: [RuleMatch<Value>]
-    private let disposition: RuleDisposition<Outcome>
+    let matches: [RuleMatch<Value>]
+    let disposition: RuleDisposition<Outcome>
 
     /// Supplies one exact match or wildcard per column, in array order.
     public init(_ matches: [RuleMatch<Value>], action: Outcome) {
@@ -35,31 +35,5 @@ public struct RuleArrayRow<Value: Hashable & Sendable, Outcome: Sendable>: Senda
     private init(_ matches: [RuleMatch<Value>], disposition: RuleDisposition<Outcome>) {
         self.matches = matches
         self.disposition = disposition
-    }
-
-    fileprivate func specification(for columns: [RuleEntryColumn<Value>], number: Int) throws -> RuleSpecification<Outcome> {
-        let entries: [RuleEntry]
-        if disposition.isFallback {
-            entries = columns.map(\.any)
-        } else {
-            guard matches.count == columns.count else {
-                throw TestDesignError("Rule R\(number) requires one entry per column (expected \(columns.count), found \(matches.count)).")
-            }
-            entries = zip(columns, matches).map { $0.entry(matching: $1) }
-        }
-        return RuleSpecification(entries: entries, disposition: disposition)
-    }
-}
-
-func decisionCases<Value, Input, Outcome>(
-    columns: [RuleColumn<Value, Input>], rows: [RuleArrayRow<Value, Outcome>]
-) throws -> [DecisionCase<[Input], Outcome>] {
-    let rowColumns = columns.map(\.rowColumn)
-    let specifications = try rows.enumerated().map { index, row in
-        try row.specification(for: rowColumns, number: index + 1)
-    }
-    let matrix = DecisionMatrix(conditions: rowColumns.map(\.domain), rules: specifications)
-    return try matrix.cases { indices in
-        zip(columns, indices).map { $0.inputs[$1] }
     }
 }

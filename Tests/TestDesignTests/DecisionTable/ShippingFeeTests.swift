@@ -125,22 +125,37 @@ struct ShippingFeeTests {
     }
 
     @Test
-    func shippingFeesMatchAllSixteenCombinations() {
-        let columns = RuleColumns {
-            RuleColumn("Destination", values: Destination.allCases)
-            RuleColumn("Service", values: Service.allCases)
-            RuleColumn("Member", values: [true, false]).allowingWildcard()
-            RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99).allowingWildcard()
-        }
-        let ruleTable = RuleTable(columns: columns, rows: {
-            RuleRow(.domestic, .standard, true, .any, action: 0)
-            RuleRow(.domestic, .standard, false, true, action: 0)
-            RuleRow(.domestic, .standard, false, false, action: 5)
-            RuleRow(.domestic, .express, .any, .any, action: 10)
-            RuleRow(.international, .standard, .any, .any, action: 15)
-            RuleRow(.international, .express, .any, .any, action: 25)
-        }, perform: policy.shippingFeeInDollars)
-        #verifyRules(ruleTable)
+    func shippingFeesMatchAllSixteenCombinations() async {
+        await #verifyRules(ShippingFeeTable(policy: policy))
+    }
+}
+
+private struct ShippingFeeTable: RuleTable {
+    typealias Fields = (Destination, Service, RuleMatch<Bool>, RuleMatch<Bool>)
+
+    let policy: ShippingPolicy
+
+    var columns: some RuleColumns {
+        RuleColumn("Destination", values: Destination.allCases)
+        RuleColumn("Service", values: Service.allCases)
+        RuleColumn("Member", values: [true, false]).allowingWildcard()
+        RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99).allowingWildcard()
+    }
+
+    var rows: some RuleRows {
+        RuleRow(.domestic, .standard, true, .any, action: 0)
+        RuleRow(.domestic, .standard, false, true, action: 0)
+        RuleRow(.domestic, .standard, false, false, action: 5)
+        RuleRow(.domestic, .express, .any, .any, action: 10)
+        RuleRow(.international, .standard, .any, .any, action: 15)
+        RuleRow(.international, .express, .any, .any, action: 25)
+    }
+
+    func perform(_ inputs: (Destination, Service, Bool, Decimal)) -> Decimal {
+        let (destination, service, isMember, subtotal) = inputs
+        return policy.shippingFeeInDollars(
+            destination: destination, service: service, isMember: isMember, subtotalInDollars: subtotal
+        )
     }
 }
 

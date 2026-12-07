@@ -148,129 +148,181 @@ The four international express methods all expect $25. One row can cover all fou
 | International | Standard | Either | Either | $15 | 4 |
 | International | Express | Either | Either | $25 | 4 |
 
-Keep the same `Order` and declare the six rules in the `rows:` closure of ``RuleTable``. Each ``RuleColumn`` supplies the inputs to try, and each ``RuleRow`` supplies the expected fee for the orders it matches.
+Keep the same `Order` and declare a type conforming to ``RuleTable``. Its `columns` supply the inputs to try. Its `rows` give the expected fee for each matching order.
 
 ```swift
 import TestDesign
 
-struct ShippingFeeRuleTests {
-    @Test
-    func ordersHaveTheExpectedShippingFees() {
-        let columns = RuleColumns {
-            RuleColumn("Destination", values: Destination.allCases)
-            RuleColumn("Service", values: Service.allCases)
-            RuleColumn("Member", values: [true, false]).allowingWildcard()
-            RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99).allowingWildcard()
-        }
-        let ruleTable = RuleTable(
-            columns: columns,
-            rows: {
-                RuleRow(.domestic, .standard, true, .any, action: 0)
-                RuleRow(.domestic, .standard, false, true, action: 0)
-                RuleRow(.domestic, .standard, false, false, action: 5)
-                RuleRow(.domestic, .express, .any, .any, action: 10)
-                RuleRow(.international, .standard, .any, .any, action: 15)
-                RuleRow(.international, .express, .any, .any, action: 25)
-            },
-            perform: Order.init, expect: \.shippingFeeInDollars
-        )
-        #verifyRules(ruleTable)
+private struct ShippingFeeTable: RuleTable {
+    typealias Fields = (Destination, Service, RuleMatch<Bool>, RuleMatch<Bool>)
+
+    var columns: some RuleColumns {
+        RuleColumn("Destination", values: Destination.allCases)
+        RuleColumn("Service", values: Service.allCases)
+        RuleColumn("Member", values: [true, false]).allowingWildcard()
+        RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99).allowingWildcard()
     }
+
+    var rows: some RuleRows {
+        RuleRow(.domestic, .standard, true, .any, action: 0)
+        RuleRow(.domestic, .standard, false, true, action: 0)
+        RuleRow(.domestic, .standard, false, false, action: 5)
+        RuleRow(.domestic, .express, .any, .any, action: 10)
+        RuleRow(.international, .standard, .any, .any, action: 15)
+        RuleRow(.international, .express, .any, .any, action: 25)
+    }
+
+    func perform(_ inputs: (Destination, Service, Bool, Decimal)) -> Order {
+        let (destination, service, isMember, subtotal) = inputs
+        return Order(destination: destination, service: service, isMember: isMember, subtotalInDollars: subtotal)
+    }
+
+    func expect(_ order: Order, _ expected: Decimal) -> Bool {
+        order.shippingFeeInDollars == expected
+    }
+}
+
+@Test
+func ordersHaveTheExpectedShippingFees() async {
+    await #verifyRules(ShippingFeeTable())
 }
 ```
 
-The row builder infers each cell’s type from its column. The destination and service columns take enum cases directly. Calling `.allowingWildcard()` on the two Boolean columns lets each row supply `true`, `false`, or `.any` in those positions. The last row covers all four international express orders. To reuse an array of rules, pass it to `rows:`.
+`Fields` defaults to the input type of `perform`. Declare it explicitly when a column maps a row value to a different input type or accepts wildcards. Here the last column accepts `true`, `false`, and `.any` in rows and passes a representative `Decimal` to `perform`. A true match selects the `yes:` value ($30). The last row covers all four international express orders.
 
-For an optional column, `nil` selects the missing value. If you mark that column with `.allowingWildcard()`, use `.value(nil)` to select the missing value and `.any` to accept every declared value, including `nil`.
+The row builder accepts one rule per line, a previously defined array of rules, or a `for` loop. For an optional column, `nil` matches the missing value. In a wildcard-enabled optional column, use `.value(nil)` for an exact match and `.any` for every declared value, including `nil`.
 
-`Order.init` receives the destination, service, membership status, and representative subtotal in column order. A `true` in the subtotal column selects the `yes:` value ($30). The `expect:` key path reads the fee from the order, which the table compares with the matching row’s expected fee using `==`. If a method takes those four inputs and returns the fee directly, pass it as `perform:` and use the default comparison.
+Verification checks coverage and overlaps before creating any orders. It then calls `perform` and `expect` for each of the 16 cases. The default comparison uses `==` when the operation returns the same equatable type as the expected outcome. Here `expect` compares an order's fee with the amount in its row. A failed comparison or thrown error reports the case at the macro invocation and verification continues with the next case.
 
-`#verifyRules(ruleTable)` checks that every combination matches exactly one of the six rows before creating any orders. It then records 16 Swift Testing expectations. A failed comparison reports the case and both fees, and the remaining combinations still run.
+## Use a binary operator
 
-## Pass an operator
-
-A two-column table can pass its inputs directly to a binary operator. Here `>=` checks whether the available seats cover the request. Equality accepts a booking for the last seat.
+A two-column table passes one tuple to `perform`. Here `>=` checks whether the available seats cover the request. Equality accepts a booking for the last seat. All columns pass their values directly, so the input tuple also supplies the row cell types.
 
 ```swift
-@Test
-func bookingsFitTheAvailableSeats() {
-    let columns = RuleColumns {
+private struct BookingTable: RuleTable {
+    var columns: some RuleColumns {
         RuleColumn("Available seats", values: [1, 2])
         RuleColumn("Requested seats", values: [1, 2])
     }
-    let table = RuleTable(
-        columns: columns,
-        rows: [.init(1, 2, action: false), .otherwise(true)],
-        perform: >=
-    )
-    #verifyRules(table)
+
+    var rows: some RuleRows {
+        RuleRow(1, 2, action: false)
+        RuleRow.otherwise(true)
+    }
+
+    func perform(_ seats: (Int, Int)) -> Bool {
+        let (available, requested) = seats
+        return available >= requested
+    }
+}
+
+@Test
+func bookingsFitTheAvailableSeats() async {
+    await #verifyRules(BookingTable())
 }
 ```
 
 ## Compare with a tolerance
 
-Suppose a square's side length is specified to the nearest centimeter. Pass `sqrt` to compute the length in meters and use `expect:` to accept a difference of up to half a centimeter.
+Suppose a square's side length is specified to the nearest centimeter. Implement `expect` to accept a difference of up to half a centimeter.
 
 ```swift
+private struct SideLengthTable: RuleTable {
+    var columns: some RuleColumns {
+        RuleColumn("Area in square meters", values: [2.0, 9.0])
+    }
+
+    var rows: some RuleRows {
+        RuleRow(2.0, action: 1.41)
+        RuleRow(9.0, action: 3.00)
+    }
+
+    func perform(_ area: Double) -> Double {
+        sqrt(area)
+    }
+
+    func expect(_ actual: Double, _ expected: Double) -> Bool {
+        abs(actual - expected) <= 0.005
+    }
+}
+
 @Test
-func sideLengthsMatchToTheNearestCentimeter() {
-    let columns = RuleColumns(RuleColumn("Area in square meters", values: [2.0, 9.0]))
-    let table = RuleTable(
-        columns: columns,
-        rows: [.init(2.0, action: 1.41), .init(9.0, action: 3.00)],
-        perform: sqrt,
-        expect: { actual, expected in abs(actual - expected) <= 0.005 }
-    )
-    #verifyRules(table)
+func sideLengthsMatchToTheNearestCentimeter() async {
+    await #verifyRules(SideLengthTable())
 }
 ```
 
 ## Check a property of an asynchronous result
 
-Pass an async method to ``RuleTable`` and call `await #verifyRules(table)`. The catalog returns titles, and the rows specify how many should match. The table awaits each search and compares the array's `count` before starting the next search.
+Both `perform` and `expect` may be synchronous, asynchronous, or throwing. Always call `await #verifyRules(table)`. This table awaits each search and compares the result's count before starting the next search.
 
 ```swift
 private actor BookCatalog {
     let titles = ["Swift Basics", "Swift Testing", "SQL Basics"]
 
-    func search(prefix: String) async -> [String] {
+    func search(prefix: String) -> [String] {
         titles.filter { $0.hasPrefix(prefix) }
+    }
+}
+
+private struct CatalogSearchTable: RuleTable {
+    let catalog = BookCatalog()
+
+    var columns: some RuleColumns {
+        RuleColumn("Title prefix", values: ["Swift", "SQL", "Rust"])
+    }
+
+    var rows: some RuleRows {
+        RuleRow("Swift", action: 2)
+        RuleRow("SQL", action: 1)
+        RuleRow.otherwise(0)
+    }
+
+    func perform(_ prefix: String) async -> [String] {
+        await catalog.search(prefix: prefix)
+    }
+
+    func expect(_ titles: [String], _ expected: Int) -> Bool {
+        titles.count == expected
     }
 }
 
 @Test
 func catalogSearchReturnsTheExpectedNumberOfTitles() async {
-    let catalog = BookCatalog()
-    let columns = RuleColumns(RuleColumn("Title prefix", values: ["Swift", "SQL", "Rust"]))
-    let table = RuleTable(
-        columns: columns,
-        rows: [.init("Swift", action: 2), .init("SQL", action: 1), .otherwise(0)],
-        perform: catalog.search, expect: \.count
-    )
-    await #verifyRules(table)
+    await #verifyRules(CatalogSearchTable())
 }
 ```
 
-## Pass a column array
+## Supply columns as an array
 
-When the column values and representative inputs share the same types, pass a Swift array directly. For domestic standard shipping, only membership and the subtotal threshold affect the fee. These two columns use yes/no answers, so the operation receives a `[Bool]` in column order. Each cell in a ``RuleArrayRow`` already accepts a ``RuleMatch``, so these columns can use `.any` directly. Validation checks the row width before the first case.
+Use an array of ``RuleColumn`` values when the number of columns comes from test data and each column has the same type. For domestic standard shipping, membership and the subtotal threshold are both yes/no questions. The operation receives the answers as a `[Bool]` in column order. Declare `Fields` as `[RuleMatch<Bool>]` so the compiler checks each cell against the array’s element type. Validation checks each ``RuleArrayRow`` against the number of columns before running the first case.
 
 ```swift
-@Test
-func eitherConditionQualifiesForFreeDomesticStandardShipping() {
-    let ruleTable = RuleTable(
-        columns: ["Member", "Meets free shipping threshold"].map {
+private struct FreeShippingTable: RuleTable {
+    typealias Fields = [RuleMatch<Bool>]
+
+    var columns: some RuleColumns {
+        ["Member", "Meets free shipping threshold"].map {
             RuleColumn($0, values: [true, false])
-        },
-        rows: [
-            .init([true, .any], action: 0),
-            .init([false, true], action: 0),
+        }
+    }
+
+    var rows: some RuleRows {
+        [
+            RuleArrayRow([true, .any], action: 0),
+            RuleArrayRow([false, true], action: 0),
             .otherwise(5)
         ]
-    ) { answers in
+    }
+
+    func perform(_ answers: [Bool]) -> Int {
         answers.contains(true) ? 0 : 5
     }
-    #verifyRules(ruleTable)
+}
+
+@Test
+func eitherConditionQualifiesForFreeDomesticStandardShipping() async {
+    await #verifyRules(FreeShippingTable())
 }
 ```
 
@@ -280,7 +332,7 @@ If you already have orders, create a ``DecisionTable`` and use a ``DecisionCondi
 
 ```swift
 @Test
-func eachOrderReceivesTheFeeForItsMatchingRule() {
+func eachOrderReceivesTheFeeForItsMatchingRule() async {
     let table = DecisionTable<Order, Decimal>(
         DecisionCondition("Destination", \Order.destination),
         DecisionCondition("Service", \Order.service),
@@ -304,8 +356,7 @@ func eachOrderReceivesTheFeeForItsMatchingRule() {
         Order(destination: .international, service: .standard, isMember: false, subtotalInDollars: 37),
         Order(destination: .international, service: .express, isMember: true, subtotalInDollars: 55)
     ]
-    let ruleTable = RuleTable(table, inputs: orders, perform: \.shippingFeeInDollars)
-    #verifyRules(ruleTable)
+    await #verifyRules(table, inputs: orders, perform: { $0.shippingFeeInDollars })
 }
 ```
 

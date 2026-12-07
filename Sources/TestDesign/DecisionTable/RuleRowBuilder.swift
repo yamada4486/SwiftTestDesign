@@ -7,8 +7,8 @@
 
 /// One row of a decision table, with entries in the order of its columns.
 public struct RuleRow<Outcome: Sendable, each Value: Hashable & Sendable>: Sendable {
-    private let values: (repeat each Value)?
-    private let disposition: RuleDisposition<Outcome>
+    let values: (repeat each Value)?
+    let disposition: RuleDisposition<Outcome>
 
     /// Specifies the action for the entries in column order.
     /// Each entry uses the column's value type, or `RuleMatch<Value>` for a column
@@ -38,16 +38,23 @@ public struct RuleRow<Outcome: Sendable, each Value: Hashable & Sendable>: Senda
     }
 
     func specification(for columns: repeat RuleEntryColumn<each Value>) -> RuleSpecification<Outcome> {
-        var entries: [RuleEntry] = []
-        if let values {
-            for (column, value) in repeat (each columns, each values) {
-                entries.append(column.entry(for: value))
-            }
-        } else {
-            for column in repeat each columns { entries.append(column.any) }
-        }
-        return RuleSpecification(entries: entries, disposition: disposition)
+        RuleSpecification(entries: ruleEntries(for: values, columns: repeat each columns), disposition: disposition)
     }
+}
+
+/// Resolves positional entries against their own column domains. A fallback accepts every value.
+func ruleEntries<each Value>(
+    for values: (repeat each Value)?, columns: repeat RuleEntryColumn<each Value>
+) -> [RuleEntry] {
+    var entries: [RuleEntry] = []
+    if let values {
+        for (column, value) in repeat (each columns, each values) {
+            entries.append(column.entry(for: value))
+        }
+    } else {
+        for column in repeat each columns { entries.append(column.any) }
+    }
+    return entries
 }
 
 /// Collects the rows of a decision table in their declaration order.

@@ -178,36 +178,44 @@ import Foundation
 import TestDesign
 import Testing
 
-@Test
-func shippingFeesMatchAllSixteenCombinations() {
-    let columns = RuleColumns {
+private struct ShippingFeeTable: RuleTable {
+    typealias Fields = (Destination, Service, RuleMatch<Bool>, RuleMatch<Bool>)
+
+    var columns: some RuleColumns {
         RuleColumn("Destination", values: Destination.allCases)
         RuleColumn("Service", values: Service.allCases)
         RuleColumn("Member", values: [true, false]).allowingWildcard()
         RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99).allowingWildcard()
     }
-    let policy = ShippingPolicy()
-    let table = RuleTable(
-        columns: columns,
-        rows: {
-            RuleRow(.domestic, .standard, true, .any, action: 0)
-            RuleRow(.domestic, .standard, false, true, action: 0)
-            RuleRow(.domestic, .standard, false, false, action: 5)
-            RuleRow(.domestic, .express, .any, .any, action: 10)
-            RuleRow(.international, .standard, .any, .any, action: 15)
-            RuleRow(.international, .express, .any, .any, action: 25)
-        },
-        perform: policy.shippingFeeInDollars
-    )
-    #verifyRules(table)
+
+    var rows: some RuleRows {
+        RuleRow(.domestic, .standard, true, .any, action: 0)
+        RuleRow(.domestic, .standard, false, true, action: 0)
+        RuleRow(.domestic, .standard, false, false, action: 5)
+        RuleRow(.domestic, .express, .any, .any, action: 10)
+        RuleRow(.international, .standard, .any, .any, action: 15)
+        RuleRow(.international, .express, .any, .any, action: 25)
+    }
+
+    func perform(_ inputs: (Destination, Service, Bool, Decimal)) -> Decimal {
+        let (destination, service, isMember, subtotal) = inputs
+        return ShippingPolicy().shippingFeeInDollars(
+            destination: destination, service: service, isMember: isMember, subtotalInDollars: subtotal
+        )
+    }
+}
+
+@Test
+func shippingFeesMatchAllSixteenCombinations() async {
+    await #verifyRules(ShippingFeeTable())
 }
 ```
 
-The six rows specify the fees. The four columns generate the 16 orders, and `#verifyRules` calls the same policy method for each one. Remove the $5 row and the verifier identifies the uncovered domestic standard order for a nonmember at $29.99. It also reports overlapping rows before calling the policy.
+The six rows specify the fees. The four columns generate the 16 orders. `perform` receives one tuple per order in column order. The subtotal field in a row matches a Boolean, while the operation receives the corresponding dollar amount. `Fields` declares the row cell types when they differ from the inputs to `perform`.
 
-If the fee is a property of an order, use `perform: Order.init, expect: \.shippingFeeInDollars` to check the same rates. The `rows:` builder on `RuleTable`, `.allowingWildcard()`, and key-path `expect:` were added after `0.2.0`. To run the shipping example on `0.2.0`, declare plain columns, wrap the enum cases in `.value(...)` in rows that use `.any`, and pass the rows as an array. [Decision-rule guide](Sources/TestDesign/TestDesign.docc/TestingRules.md)
+The verifier compares each result with the expected fee using `==`. Remove the $5 row and it reports the uncovered domestic standard order for a nonmember at $29.99. It also reports overlapping rows before calling the policy. Always write `await #verifyRules(table)`, including when `perform` is synchronous.
 
-The guide also shows how to [pass a binary operator](Sources/TestDesign/TestDesign.docc/TestingRules.md#pass-an-operator), [compare with a tolerance](Sources/TestDesign/TestDesign.docc/TestingRules.md#compare-with-a-tolerance), and [check a property of an async result](Sources/TestDesign/TestDesign.docc/TestingRules.md#check-a-property-of-an-asynchronous-result).
+Implement `expect(_:_:)` in the table to compare a property of the result or allow a tolerance. Both `perform` and `expect` can be synchronous, asynchronous, or throwing. [Tolerance example](Sources/TestDesign/TestDesign.docc/TestingRules.md#compare-with-a-tolerance) · [Asynchronous search example](Sources/TestDesign/TestDesign.docc/TestingRules.md#check-a-property-of-an-asynchronous-result)
 
 For a table with just one column, see how a song preview handles tracks lasting 29, 30, or 31 seconds with a 30-second limit. [Audio preview test](Tests/TestDesignTests/DecisionTable/AudioPreviewTests.swift)
 
@@ -255,12 +263,10 @@ This test exercises all 20 state and event pairs. To check a request for medium 
 
 ## Installation
 
-Version `0.2.0` requires Swift 6.4 or later and a minimum deployment target of 26 on iOS, macOS, Mac Catalyst, watchOS, tvOS, and visionOS.
-
-Add the package to your `Package.swift` dependencies.
+The declarative `RuleTable` API is on `main`. It requires Swift 6.4 or later and a minimum deployment target of 26 on iOS, macOS, Mac Catalyst, watchOS, tvOS, and visionOS. Add the branch to your `Package.swift` dependencies to run these examples.
 
 ```swift
-.package(url: "https://github.com/yamada4486/SwiftTestDesign.git", from: "0.2.0")
+.package(url: "https://github.com/yamada4486/SwiftTestDesign.git", branch: "main")
 ```
 
 Then add the `TestDesign` product to your test target's dependencies.
@@ -273,11 +279,11 @@ Then add the `TestDesign` product to your test target's dependencies.
 
 For decision tables, rename `Column` to `RuleColumn`, `Rule` to `RuleRow`, `Condition` to `DecisionCondition`, and `DecisionMatch` to `RuleMatch`. Replace `Otherwise(outcome)` with `.otherwise(outcome)` in a row array or `RuleRow.otherwise(outcome)` in a rule builder.
 
-Replace `try verifyRules(...)` with `#verifyRules(table)`. Construct the table with `RuleTable(columns:rows:perform:)` for generated cases or `RuleTable(_:inputs:perform:)` for an existing decision table and its inputs. The default comparison uses `==`. For a custom comparison, return a `Bool` from `expect:`.
+Replace `try verifyRules(...)` with `await #verifyRules(table)` for generated cases. For a `DecisionTable` and existing inputs, call `await #verifyRules(table, inputs: orders, perform: operation)`.
 
 The old `verifyTransitions` ran a sequence of `Event` or `AsyncEvent` values in declaration order. To migrate a sequence to a table, describe the observable states with `TransitionStates` and declare the expected changes in a `TransitionTable`. Pass the table, a fresh subject factory, and the event handler to `#verifyTransitions`. Each state and event pair runs on its own subject. For tests that depend on one particular history, write the sequence and its assertions directly in a Swift Testing test.
 
-When a rule's `perform:` or `expect:` closure is asynchronous, pass it to `RuleTable` and call `await #verifyRules(table)`. When a transition's `initial:`, `perform:`, or `expect:` closure is asynchronous, use `await #verifyTransitions(...)`. Both verification macros record a thrown operation error at the call site and continue with the next case.
+When a transition's `initial:`, `perform:`, or `expect:` closure is asynchronous, use `await #verifyTransitions(...)`. Both verification macros record a thrown operation error at the call site and continue with the next case.
 
 ## Migrating from 0.2.0
 
@@ -286,7 +292,9 @@ When a rule's `perform:` or `expect:` closure is asynchronous, pass it to `RuleT
 - If your custom result builder conformed to `RulePatternBuilding`, remove the conformance and implement `buildExpression(_:)` on the builder to return `[rule(for: row)]`.
 - Rename `TransitionTableDefinition` to `TransitionTable` wherever you declare states and transition rules.
 - Move the former `TransitionTable` or `AsyncTransitionTable` initializer's arguments directly into `#verifyTransitions(table, initial: makeSubject, perform: send)`. Include `expect:` if you check the event handler's result. This also replaces the generic `TransitionTable<Execution>` on earlier revisions of `main`.
-- Replace `AsyncRuleTable(...)` with `RuleTable(...)`. Swift infers synchronous or asynchronous verification from the closures you pass.
+- Replace `RuleTable(columns:rows:perform:)` and `AsyncRuleTable(...)` with a type conforming to `RuleTable`. Move the column and row declarations into `columns` and `rows`. Move the operation into `perform(_:)`. Multiple columns pass their inputs as one tuple. For wildcard or mapped columns, declare the row cell types in `Fields`.
+- For custom comparisons, move the comparison into `expect(_:_:)`. For a key-path comparison such as `\.shippingFeeInDollars`, compare `actual.shippingFeeInDollars == expected` in that method.
+- Mark the test `async` and call `await #verifyRules(table)` for both synchronous and asynchronous methods. For the old `RuleTable(_:inputs:perform:)` initializer, pass the `DecisionTable`, `inputs:`, and `perform:` directly to `await #verifyRules`. Include `expect:` for a custom comparison.
 
 ## Run the tests
 

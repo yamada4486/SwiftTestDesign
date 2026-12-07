@@ -10,7 +10,7 @@ import Testing
 
 struct RuleTableVerificationTests {
     @Test
-    func comparesTheComputedPropertyOfEachOrderWithItsMatchingRow() {
+    func comparesTheComputedPropertyOfEachOrderWithItsMatchingRow() async {
         struct Order {
             let isMember: Bool
             let subtotal: Int
@@ -18,17 +18,27 @@ struct RuleTableVerificationTests {
             var shippingFee: Int { isMember || subtotal >= 30 ? 0 : 5 }
         }
 
-        let columns = RuleColumns {
-            RuleColumn("Member", values: [true, false])
-            RuleColumn("Meets threshold", yes: 30, no: 29)
-        }
-        let table = RuleTable(columns: columns, rows: {
-            RuleRow(true, true, action: 1)
-            RuleRow(false, false, action: 4)
-            RuleRow.otherwise(0)
-        }, perform: Order.init, expect: \.shippingFee)
+        struct ShippingFees: RuleTable {
+            typealias Fields = (Bool, Bool)
 
-        let failures = verificationFailures { #verifyRules(table) }
+            var columns: some RuleColumns {
+                RuleColumn("Member", values: [true, false])
+                RuleColumn("Meets threshold", yes: 30, no: 29)
+            }
+
+            var rows: some RuleRows {
+                RuleRow(true, true, action: 1)
+                RuleRow(false, false, action: 4)
+                RuleRow.otherwise(0)
+            }
+
+            func perform(_ input: (Bool, Int)) -> Int {
+                let (member, subtotal) = input
+                return Order(isMember: member, subtotal: subtotal).shippingFee
+            }
+        }
+
+        let failures = await verificationFailures { await #verifyRules(ShippingFees()) }
         #expect(failures == [
             "R1 (Member=true, Meets threshold=true), inputs (true, 30): expected 1, actual 0.",
             "R2 (Member=false, Meets threshold=false), inputs (false, 29): expected 4, actual 5."
@@ -37,30 +47,49 @@ struct RuleTableVerificationTests {
 
     @Test
     func comparesTheProjectedAsyncResultAfterAnOperationThrows() async throws {
-        let columns = [RuleColumn("Length", values: [1, 2, 3])]
-        let table = RuleTable(columns: columns, rows: [.otherwise(3)], perform: { inputs in
-            await Task.yield()
-            if inputs == [1] { throw SampleError.unavailable }
-            return String(repeating: "x", count: inputs[0])
-        }, expect: \.count)
+        struct Lengths: RuleTable {
+            typealias Fields = [RuleMatch<Int>]
 
-        let failures = await verificationFailures { await #verifyRules(table) }
+            var columns: some RuleColumns {
+                [RuleColumn("Length", values: [1, 2, 3])]
+            }
+
+            var rows: some RuleRows { RuleArrayRow.otherwise(3) }
+
+            func perform(_ inputs: [Int]) async throws -> Int {
+                await Task.yield()
+                if inputs == [1] { throw SampleError.unavailable }
+                return String(repeating: "x", count: inputs[0]).count
+            }
+        }
+
+        let failures = await verificationFailures { await #verifyRules(Lengths()) }
         try #require(failures.count == 2)
         #expect(failures[0].contains("operation threw unavailable"))
         #expect(failures[1].contains("inputs [2]: expected 3, actual 2."))
     }
 
     @Test
-    func reportsEveryCaseWithItsRuleInputsAndOutcomeAfterAMismatchOrThrow() throws {
-        let columns = RuleColumns {
-            RuleColumn("Count", values: [1, 2, 3]) { $0 * 10 }
-            RuleColumn("Active", values: [true])
+    func reportsEveryCaseWithItsRuleInputsAndOutcomeAfterAMismatchOrThrow() async throws {
+        struct Counts: RuleTable {
+            var columns: some RuleColumns {
+                RuleColumn("Count", values: [1, 2, 3]) { $0 * 10 }
+                RuleColumn("Active", values: [true])
+            }
+
+            var rows: some RuleRows {
+                RuleRow(3, true, action: 30)
+                RuleRow.otherwise(0)
+            }
+
+            func perform(_ input: (Int, Bool)) throws -> Int {
+                let (count, _) = input
+                if count == 20 { throw SampleError.unavailable }
+                return count
+            }
         }
-        let ruleTable = RuleTable(columns: columns, rows: [.init(3, true, action: 30), .otherwise(0)]) { count, _ in
-            if count == 20 { throw SampleError.unavailable }
-            return count
-        }
-        let failures = verificationFailures { #verifyRules(ruleTable) }
+
+        let failures = await verificationFailures { await #verifyRules(Counts()) }
         try #require(failures.count == 2)
         #expect(failures[0].contains("R2 (Count=1, Active=true)"))
         #expect(failures[0].contains("(10, true): expected 0, actual 10"))
@@ -68,21 +97,36 @@ struct RuleTableVerificationTests {
     }
 
     @Test
-    func suppliedColumnArrayPreservesInputOrderAndRejectsIncorrectRuleWidthsBeforeExecution() {
-        let columns = ["First", "Second"].map { RuleColumn($0, yes: 1, no: 0) }
-        var visited: [[Int]] = []
-        let validTable = RuleTable(columns: columns, rows: [.init([true, .any], action: 1), .otherwise(0)]) { inputs in
-            visited.append(inputs)
-            return inputs[0]
-        }
-        #verifyRules(validTable)
-        #expect(visited == [[1, 1], [1, 0], [0, 1], [0, 0]])
+    func suppliedColumnArrayPreservesInputOrderAndRejectsIncorrectRuleWidthsBeforeExecution() async {
+        final class Counts: RuleTable {
+            typealias Fields = [RuleMatch<Bool>]
 
-        let ruleTable = RuleTable(columns: columns, rows: [.init([true], action: 1)]) { _ in
-            Issue.record("Invalid rules reached the operation.")
-            return 0
+            let countRules: [RuleArrayRow<Bool, Int>]
+            var visited: [[Int]] = []
+
+            init(_ countRules: [RuleArrayRow<Bool, Int>]) {
+                self.countRules = countRules
+            }
+
+            var columns: some RuleColumns {
+                ["First", "Second"].map { RuleColumn($0, yes: 1, no: 0) }
+            }
+
+            var rows: some RuleRows { countRules }
+
+            func perform(_ inputs: [Int]) -> Int {
+                visited.append(inputs)
+                return inputs[0]
+            }
         }
-        let failures = verificationFailures { #verifyRules(ruleTable) }
+
+        let valid = Counts([.init([true, .any], action: 1), .otherwise(0)])
+        await #verifyRules(valid)
+        #expect(valid.visited == [[1, 1], [1, 0], [0, 1], [0, 0]])
+
+        let invalid = Counts([.init([true], action: 1)])
+        let failures = await verificationFailures { await #verifyRules(invalid) }
+        #expect(invalid.visited.isEmpty)
         #expect(failures == ["Invalid decision table: Rule R1 requires one entry per column (expected 2, found 1)."])
     }
 
@@ -95,13 +139,14 @@ struct RuleTableVerificationTests {
             RuleRow.otherwise(false)
         }
         var calls: [Int] = []
-        let ruleTable = RuleTable(table, inputs: [3, 1, 2]) { value in
-            await Task.yield()
-            MainActor.preconditionIsolated()
-            calls.append(value)
-            return value == 1
+        let failures = await verificationFailures {
+            await #verifyRules(table, inputs: [3, 1, 2], perform: { value in
+                await Task.yield()
+                MainActor.preconditionIsolated()
+                calls.append(value)
+                return value == 1
+            })
         }
-        let failures = await verificationFailures { await #verifyRules(ruleTable) }
         #expect(calls == [3, 1, 2])
         try #require(failures.count == 2)
         #expect(failures[0].contains("R2 (Even=false), inputs 1"))

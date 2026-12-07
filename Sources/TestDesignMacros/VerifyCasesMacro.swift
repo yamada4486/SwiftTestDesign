@@ -19,18 +19,25 @@ struct TestDesignPlugin: CompilerPlugin {
 }
 
 protocol VerifyCasesMacro: ExpressionMacro {
-    static var tableType: TypeSyntax { get }
-    static var reportLabel: String? { get }
+    static func call(_ table: ExprSyntax, arguments: LabeledExprListSyntax) -> FunctionCallExprSyntax
 }
 
 enum VerifyRulesMacro: VerifyCasesMacro {
-    static let tableType: TypeSyntax = "TestDesign::RuleTable"
-    static let reportLabel: String? = nil
+    static func call(_ table: ExprSyntax, arguments: LabeledExprListSyntax) -> FunctionCallExprSyntax {
+        FunctionCallExprSyntax(callee: ExprSyntax("TestDesign::_verifyRules")) {
+            LabeledExprSyntax(expression: table)
+            arguments
+        }
+    }
 }
 
 enum VerifyTransitionsMacro: VerifyCasesMacro {
-    static let tableType: TypeSyntax = "TestDesign::TransitionTable"
-    static let reportLabel: String? = "report"
+    static func call(_ table: ExprSyntax, arguments: LabeledExprListSyntax) -> FunctionCallExprSyntax {
+        let method: ExprSyntax = "((\(table)) as TestDesign::TransitionTable)._verifyCases"
+        return FunctionCallExprSyntax(callee: method) {
+            arguments
+        }
+    }
 }
 
 extension VerifyCasesMacro {
@@ -50,15 +57,14 @@ extension VerifyCasesMacro {
                 ))
             }
             """
-        let method: ExprSyntax = "((\(table.expression.trimmed)) as \(tableType))._verifyCases"
-        return ExprSyntax(FunctionCallExprSyntax(
-            callee: method,
-            trailingClosure: node.trailingClosure,
-            additionalTrailingClosures: node.additionalTrailingClosures
-        ) {
-            LabeledExprSyntax(label: reportLabel, expression: report)
+        let arguments = LabeledExprListSyntax {
+            LabeledExprSyntax(label: "report", expression: report)
                 .with(\.trailingComma, table.trailingComma)
             node.arguments.dropFirst()
-        })
+        }
+        var invocation = call(table.expression.trimmed, arguments: arguments)
+        invocation.trailingClosure = node.trailingClosure
+        invocation.additionalTrailingClosures = node.additionalTrailingClosures
+        return ExprSyntax(invocation)
     }
 }

@@ -10,28 +10,22 @@ import Testing
 
 struct VerificationMacroTests {
     @Test
-    func aStaticDecisionTableCanBeSelectedAtTheMacroInvocation() {
-        #verifyRules(
+    func aStaticDecisionTableCanBeSelectedAtTheMacroInvocation() async {
+        await #verifyRules(
             .shipping // Shared policy fixture.
         )
     }
 
     @Test
-    func mismatchedDecisionsReportBothInputsAtTheMacroInvocation() {
-        let columns = RuleColumns { RuleColumn("Quantity", values: [1, 2, 3]) }
-        var calls: [Int] = []
-        let table = RuleTable(columns: columns, rows: [.otherwise(2)]) { quantity in
-            calls.append(quantity)
-            return quantity
-        }
-
+    func mismatchedDecisionsReportBothInputsAtTheMacroInvocation() async {
+        let table = QuantityTable()
         let captured = VerificationIssues()
         let invocationLine = #line + 2
-        withKnownIssue {
-            #verifyRules(table)
+        await withKnownIssue {
+            await #verifyRules(table)
         } matching: { captured.record($0) }
 
-        #expect(calls == [1, 2, 3])
+        #expect(table.calls == [1, 2, 3])
         let failures = captured.issues
         #expect(failures.map(\.sourceLocation?.line) == [invocationLine, invocationLine])
         #expect(failures.allSatisfy { $0.sourceLocation?.fileID == #fileID })
@@ -58,13 +52,8 @@ struct VerificationMacroTests {
 
     @Test @MainActor
     func bothMacrosAwaitEachCaseOnTheCallingActor() async {
-        let columns = RuleColumns { RuleColumn("Quantity", values: [1, 2]) }
         var inputs: [Int] = []
-        await #verifyRules(.init(columns: columns, rows: [.otherwise(true)]) { input in
-            await Task.yield()
-            inputs.append(input)
-            return true
-        })
+        await #verifyRules(AsyncQuantityTable(record: { inputs.append($0) }))
         #expect(inputs == [1, 2])
 
         var subjectsMade = 0
@@ -110,9 +99,51 @@ struct VerificationMacroTests {
     }
 }
 
-private extension RuleTable where Execution == ((Bool, String) -> Void) -> Void {
-    static var shipping: Self {
-        let columns = RuleColumns { RuleColumn("Member", values: [true, false]) }
-        return Self(columns: columns, rows: [.init(true, action: 0), .otherwise(5)]) { $0 ? 0 : 5 }
+private struct MemberShippingTable: RuleTable {
+    var columns: some RuleColumns {
+        RuleColumn("Member", values: [true, false])
+    }
+
+    var rows: some RuleRows {
+        RuleRow(true, action: 0)
+        RuleRow.otherwise(5)
+    }
+
+    func perform(_ isMember: Bool) -> Int { isMember ? 0 : 5 }
+}
+
+private extension RuleTable where Self == MemberShippingTable {
+    static var shipping: Self { Self() }
+}
+
+private final class QuantityTable: RuleTable {
+    var calls: [Int] = []
+
+    var columns: some RuleColumns {
+        RuleColumn("Quantity", values: [1, 2, 3])
+    }
+
+    var rows: some RuleRows { RuleRow.otherwise(2) }
+
+    func perform(_ quantity: Int) -> Int {
+        calls.append(quantity)
+        return quantity
+    }
+}
+
+private struct AsyncQuantityTable: RuleTable {
+    let record: @MainActor (Int) -> Void
+
+    var columns: some RuleColumns {
+        RuleColumn("Quantity", values: [1, 2])
+    }
+
+    var rows: some RuleRows { RuleRow.otherwise(true) }
+
+    @MainActor
+    func perform(_ quantity: Int) async -> Bool {
+        await Task.yield()
+        record(quantity)
+        return true
     }
 }

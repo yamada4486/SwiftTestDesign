@@ -10,11 +10,23 @@ import Testing
 
 struct AudioPreviewTests {
     @Test
-    func previewsPlayTheFirstThirtySecondsOrTheWholeTrackIfShorter() {
-        let columns = RuleColumns(RuleColumn("Track length in seconds", values: [29, 30, 31]))
-        let table = RuleTable(columns: columns, rows: [.init(29, action: 29), .init(30, action: 30), .init(31, action: 30)]) { trackSeconds in
-            min(trackSeconds, 30)
-        }
-        #verifyRules(table)
+    func previewsPlayTheFirstThirtySecondsOrTheWholeTrackIfShorter() async {
+        await #verifyRules(PreviewLengthTable())
+    }
+}
+
+private struct PreviewLengthTable: RuleTable {
+    var columns: some RuleColumns {
+        RuleColumn("Track length in seconds", values: [29, 30, 31])
+    }
+
+    var rows: some RuleRows {
+        RuleRow(29, action: 29)
+        RuleRow(30, action: 30)
+        RuleRow(31, action: 30)
+    }
+
+    func perform(_ seconds: Int) -> Int {
+        min(seconds, 30)
     }
 }
