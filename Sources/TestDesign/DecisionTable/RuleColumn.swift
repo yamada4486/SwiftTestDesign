@@ -9,7 +9,8 @@
 public struct RuleColumn<Value: Hashable & Sendable, Input: Sendable>: Sendable {
     let domain: any RuleColumnDomain
     let inputs: [Input]
-    let entry: @Sendable (Value) -> RuleEntry
+    /// Returns the selected value index, or nil for a wildcard.
+    let matchIndex: @Sendable (Value, _ ruleName: String) throws -> Int?
 
     /// Uses each value as both a rule entry and a concrete input to the test.
     public init(_ name: String, values: [Value]) where Value == Input {
@@ -27,13 +28,13 @@ public struct RuleColumn<Value: Hashable & Sendable, Input: Sendable>: Sendable 
     }
 
     private init(domain: ConditionValues<Value>, inputs: [Input]) {
-        self.init(domain: domain, inputs: inputs, entry: domain.entry(for:))
+        self.init(domain: domain, inputs: inputs, matchIndex: domain.index(of:in:))
     }
 
-    private init(domain: any RuleColumnDomain, inputs: [Input], entry: @escaping @Sendable (Value) -> RuleEntry) {
+    private init(domain: any RuleColumnDomain, inputs: [Input], matchIndex: @escaping @Sendable (Value, String) throws -> Int?) {
         self.domain = domain
         self.inputs = inputs
-        self.entry = entry
+        self.matchIndex = matchIndex
     }
 
     /// Accepts an exact match or `.any` in this column of a positional rule.
@@ -42,10 +43,10 @@ public struct RuleColumn<Value: Hashable & Sendable, Input: Sendable>: Sendable 
     /// Use `.value(nil)` to match only nil in an optional column. The operation still
     /// receives the original representative input for each matching value.
     public func allowingWildcard() -> RuleColumn<RuleMatch<Value>, Input> {
-        RuleColumn<RuleMatch<Value>, Input>(domain: domain, inputs: inputs) { [entry] match in
+        RuleColumn<RuleMatch<Value>, Input>(domain: domain, inputs: inputs) { [matchIndex] match, ruleName in
             switch match {
-            case .any: .any
-            case let .value(value): entry(value)
+            case .any: nil
+            case let .value(value): try matchIndex(value, ruleName)
             }
         }
     }

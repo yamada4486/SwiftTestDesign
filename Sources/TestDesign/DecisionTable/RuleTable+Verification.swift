@@ -8,12 +8,7 @@ public nonisolated(nonsending) func _verifyRules<Table: RuleTable>(
     _ table: Table, report: (Bool, String) -> Void
 ) async {
     do {
-        let columns = table.columns.ruleColumns
-        let rules = table.rows.map { row in
-            RuleSpecification(entries: columns.entries(row.fields), disposition: row.disposition)
-        }
-        let matrix = DecisionMatrix(conditions: columns.domains, rules: rules)
-        for row in try matrix.cases(inputsAt: columns.inputsAt) {
+        for row in try DecisionMatrix(table).cases() {
             let actual: Table.Actual
             do {
                 actual = try await table.perform(row.inputs)
@@ -36,6 +31,6 @@ public nonisolated(nonsending) func _verifyRules<Table: RuleTable>(
 
 private extension DecisionCase {
     var context: String {
-        "\(describe()), inputs \(String(reflecting: inputs)): expected \(String(reflecting: expected))"
+        "\(ruleDescription), inputs \(String(reflecting: inputs)): expected \(String(reflecting: expected))"
     }
 }

@@ -8,49 +8,65 @@
 struct DecisionCase<Inputs, Outcome> {
     let inputs: Inputs
     let expected: Outcome
-    let describe: () -> String
+    let ruleDescription: String
 }
 
-struct RuleSpecification<Outcome: Sendable>: Sendable {
-    let entries: [RuleEntry]
-    let disposition: RuleDisposition<Outcome>
-}
+struct DecisionMatrix<Table: RuleTable> {
+    private let columns: RuleTableColumns<Table>
+    private let rules: [RuleTableRow<Table>]
 
-struct DecisionMatrix<Outcome: Sendable>: Sendable {
-    private let conditions: [any RuleColumnDomain]
-    private let rules: [RuleSpecification<Outcome>]
-
-    init(conditions: [any RuleColumnDomain], rules: [RuleSpecification<Outcome>]) {
-        self.conditions = conditions
-        self.rules = rules
+    init(_ table: Table) {
+        columns = table.columns.ruleColumns
+        rules = Array(table.rows)
     }
 
-    func cases<Inputs>(inputsAt: ([Int]) -> Inputs) throws -> [DecisionCase<Inputs, Outcome>] {
-        var cases: [DecisionCase<Inputs, Outcome>] = []
-        try visitCombinations(matching: rulePatterns()) { indices, rule, outcome in
-            cases.append(DecisionCase(inputs: inputsAt(indices), expected: outcome) {
-                caseDescription(indices, rule: rule)
-            })
+    /// Validates every combination before yielding any cases in declaration order.
+    func cases() throws -> some Sequence<DecisionCase<Table.Inputs, Table.Outcome>> {
+        let patterns = try rulePatterns()
+        var matches: [(indices: [Int], rule: Int, outcome: Table.Outcome)] = []
+        var combination: [Int] = []
+        func visit(_ depth: Int, remaining: [Int]) throws {
+            if depth == columns.domains.count {
+                let index = try uniqueRuleIndex(for: combination, indices: remaining)
+                switch rules[index].disposition {
+                case let .outcome(outcome), let .otherwise(outcome):
+                    matches.append((combination, index, outcome))
+                case .infeasible: break
+                case let .unresolved(question):
+                    throw TestDesignError("Rule \(ruleName(at: index)) is unresolved for (\(description(of: combination))). \(question)")
+                }
+                return
+            }
+            let unrestricted = remaining.allSatisfy { patterns[$0][depth] == nil }
+            for index in columns.domains[depth].labels.indices {
+                let next = unrestricted ? remaining : remaining.filter { patterns[$0][depth] == nil || patterns[$0][depth] == index }
+                combination.append(index)
+                try visit(depth + 1, remaining: next)
+                combination.removeLast()
+            }
         }
-        guard !cases.isEmpty else { throw TestDesignError("There are no executable test cases.") }
-        return cases
+        try visit(0, remaining: Array(rules.indices))
+        guard !matches.isEmpty else { throw TestDesignError("There are no executable test cases.") }
+        return matches.lazy.map { match in
+            DecisionCase(
+                inputs: columns.inputsAt(match.indices),
+                expected: match.outcome,
+                ruleDescription: "\(ruleName(at: match.rule)) (\(description(of: match.indices)))"
+            )
+        }
     }
 }
 
 private extension DecisionMatrix {
-    func caseDescription(_ indices: [Int], rule: Int) -> String {
-        "\(ruleName(at: rule)) (\(description(of: indices)))"
-    }
-
     func ruleName(at index: Int) -> String {
         "R\(index + 1)"
     }
 
     func rulePatterns() throws -> [[Int?]] {
-        try requireConditionNames(conditions.map(\.name))
+        try requireConditionNames()
         guard !rules.isEmpty else { throw TestDesignError("The table must declare at least one rule.") }
         guard rules.filter({ $0.disposition.isFallback }).count <= 1 else { throw TestDesignError("The table declares more than one fallback rule.") }
-        for condition in conditions { try condition.validate() }
+        for condition in columns.domains { try condition.validate() }
         return try rules.indices.map(pattern(forRuleAt:))
     }
 
@@ -63,42 +79,7 @@ private extension DecisionMatrix {
         case let .infeasible(reason): try requireText(reason, context: "The reason for marking rule \(name) infeasible")
         case let .unresolved(question): try requireText(question, context: "The question for unresolved rule \(name)")
         }
-        return try zip(conditions, rule.entries).map { condition, entry in
-            switch entry {
-            case let .index(index): return index
-            case .any: return nil
-            case let .undeclared(value): throw TestDesignError("Rule \(name) uses the undeclared value \(value) for condition '\(condition.name)'.")
-            }
-        }
-    }
-
-    /// Visits every feasible combination in column and value declaration order.
-    func visitCombinations(
-        matching patterns: [[Int?]],
-        _ visitOutcome: ([Int], Int, Outcome) -> Void
-    ) throws {
-        var combination: [Int] = []
-        func visit(_ depth: Int, remaining: [Int]) throws {
-            if depth == conditions.count {
-                let index = try uniqueRuleIndex(for: combination, indices: remaining)
-                switch rules[index].disposition {
-                case let .outcome(outcome), let .otherwise(outcome):
-                    visitOutcome(combination, index, outcome)
-                case .infeasible: break
-                case let .unresolved(question):
-                    throw TestDesignError("Rule \(ruleName(at: index)) is unresolved for (\(description(of: combination))). \(question)")
-                }
-                return
-            }
-            let unrestricted = remaining.allSatisfy { patterns[$0][depth] == nil }
-            for index in conditions[depth].labels.indices {
-                let next = unrestricted ? remaining : remaining.filter { patterns[$0][depth] == nil || patterns[$0][depth] == index }
-                combination.append(index)
-                try visit(depth + 1, remaining: next)
-                combination.removeLast()
-            }
-        }
-        try visit(0, remaining: Array(rules.indices))
+        return try columns.pattern(rule.fields, name)
     }
 
     func uniqueRuleIndex(for combination: [Int], indices matches: [Int]) throws -> Int {
@@ -113,7 +94,7 @@ private extension DecisionMatrix {
     }
 
     func description(of combination: [Int]) -> String {
-        zip(conditions, combination).map { condition, index in
+        zip(columns.domains, combination).map { condition, index in
             "\(condition.name)=\(condition.labels[index])"
         }.joined(separator: ", ")
     }
@@ -124,12 +105,12 @@ private extension DecisionMatrix {
     }
 
     /// Requires at least one name and checks that each name is nonblank and unique.
-    func requireConditionNames(_ names: [String]) throws {
-        guard !names.isEmpty else { throw TestDesignError("The table must declare at least one condition.") }
+    func requireConditionNames() throws {
+        guard !columns.domains.isEmpty else { throw TestDesignError("The table must declare at least one condition.") }
         var seen = Set<String>()
-        for name in names {
-            try requireText(name, context: "Each condition name")
-            guard seen.insert(name).inserted else { throw TestDesignError("More than one condition is named '\(name)'.") }
+        for column in columns.domains {
+            try requireText(column.name, context: "Each condition name")
+            guard seen.insert(column.name).inserted else { throw TestDesignError("More than one condition is named '\(column.name)'.") }
         }
     }
 }

@@ -17,7 +17,7 @@ public protocol RuleColumnContent<Table> {
 /// The ordered condition domains, row matching, and representative inputs for a table.
 public struct RuleTableColumns<Table: RuleTableOperation>: RuleColumnContent, Sendable {
     let domains: [any RuleColumnDomain]
-    let entries: @Sendable (Table.Fields?) -> [RuleEntry]
+    let pattern: @Sendable (Table.Fields?, _ ruleName: String) throws -> [Int?]
     let inputsAt: @Sendable ([Int]) -> Table.Inputs
 
     /// Returns the ordered columns collected by the builder.
@@ -33,13 +33,13 @@ public enum RuleColumnBuilder<Table: RuleTableOperation> {
     ) -> RuleTableColumns<Table> where Table.Fields == (repeat each Value), Table.Inputs == (repeat each Input) {
         var domains: [any RuleColumnDomain] = []
         for column in repeat each columns { domains.append(column.domain) }
-        return RuleTableColumns(domains: domains, entries: { [count = domains.count] fields in
-            guard let fields else { return Array(repeating: .any, count: count) }
-            var entries: [RuleEntry] = []
+        return RuleTableColumns(domains: domains, pattern: { [count = domains.count] fields, ruleName in
+            guard let fields else { return Array(repeating: nil, count: count) }
+            var indices: [Int?] = []
             for (column, value) in repeat (each columns, each fields) {
-                entries.append(column.entry(value))
+                indices.append(try column.matchIndex(value, ruleName))
             }
-            return entries
+            return indices
         }, inputsAt: { indices in
             var position = 0
             func input<V, I>(for column: RuleColumn<V, I>) -> I {

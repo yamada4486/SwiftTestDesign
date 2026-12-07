@@ -12,12 +12,6 @@ protocol RuleColumnDomain: Sendable {
     func validate() throws
 }
 
-enum RuleEntry: Sendable {
-    case index(Int)
-    case any
-    case undeclared(String)
-}
-
 struct ConditionValues<Value: Hashable & Sendable>: RuleColumnDomain {
     let name: String
     let labels: [String]
@@ -38,7 +32,10 @@ struct ConditionValues<Value: Hashable & Sendable>: RuleColumnDomain {
         }
     }
 
-    func entry(for value: Value) -> RuleEntry {
-        values.firstIndex(of: value).map(RuleEntry.index) ?? .undeclared(String(describing: value))
+    func index(of value: Value, in ruleName: String) throws -> Int {
+        guard let index = values.firstIndex(of: value) else {
+            throw TestDesignError("Rule \(ruleName) uses the undeclared value \(value) for condition '\(name)'.")
+        }
+        return index
     }
 }
