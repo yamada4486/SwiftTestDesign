@@ -19,33 +19,46 @@ public protocol DecisionTableCondition<Input>: Sendable {
 
 /// A named condition that classifies a test input into one of its declared values.
 public struct DecisionCondition<Input: Sendable, Value: Hashable & Sendable>: DecisionTableCondition {
-    let values: ConditionValues<Value>
-    private let valueOf: @Sendable (Input) -> Value
+    let rowColumn: RuleEntryColumn<Value>
+    private let classify: @Sendable (Input) throws -> Int
 
-    public var domain: any DecisionConditionDomain { values }
+    public var domain: any DecisionConditionDomain { rowColumn.domain }
 
     /// Creates a condition with a finite set of possible values.
     public init(_ name: String, values: [Value], evaluating valueOf: @escaping @Sendable (Input) -> Value) {
-        self.values = ConditionValues(name, values: values)
-        self.valueOf = valueOf
+        let domain = ConditionValues(name, values: values)
+        self.init(rowColumn: RuleEntryColumn(domain)) { input in
+            let value = valueOf(input)
+            guard let index = domain.index(of: value) else {
+                throw TestDesignError("Condition '\(name)' produced the undeclared value \(value) for input \(input).")
+            }
+            return index
+        }
+    }
+
+    private init(rowColumn: RuleEntryColumn<Value>, classify: @escaping @Sendable (Input) throws -> Int) {
+        self.rowColumn = rowColumn
+        self.classify = classify
+    }
+
+    /// Accepts `.any` or `.value(...)` in this column of a positional rule.
+    /// The condition still classifies inputs using its original value domain.
+    public func allowingWildcard() -> DecisionCondition<Input, RuleMatch<Value>> {
+        DecisionCondition<Input, RuleMatch<Value>>(rowColumn: rowColumn.allowingWildcard(), classify: classify)
     }
 
     public func valueIndex(for input: Input) throws -> Int {
-        let value = valueOf(input)
-        guard let index = values.index(of: value) else {
-            throw TestDesignError("Condition '\(values.name)' produced the undeclared value \(value) for input \(input).")
-        }
-        return index
+        try classify(input)
     }
 
-    /// Returns the rule entry that requires this condition to have the specified value.
+    /// Creates a named rule entry for this condition using its declared row value type.
     public func `is`(_ value: Value) -> DecisionEntry<Input> {
-        DecisionEntry(entry: values.entry(matching: .value(value)))
+        DecisionEntry(entry: rowColumn.entry(for: value))
     }
 
     /// A wildcard entry that accepts every declared value of this condition.
     public var any: DecisionEntry<Input> {
-        DecisionEntry(entry: values.entry(matching: .any))
+        DecisionEntry(entry: rowColumn.any)
     }
 }
 

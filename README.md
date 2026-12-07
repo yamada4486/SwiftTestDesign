@@ -171,7 +171,7 @@ struct ShippingFeeTests {
 
 ### The same 16 cases with RuleTable
 
-The last four methods all expect $25 for international express. In the single `@Test` below, the last row uses `.any` for membership and subtotal to cover those four orders.
+The last four methods all expect $25 for international express. The test marks the membership and subtotal columns with `.allowingWildcard()`. Its last row uses `.any` in both positions to cover all four orders.
 
 ```swift
 import Foundation
@@ -183,19 +183,19 @@ func shippingFeesMatchAllSixteenCombinations() {
     let columns = RuleColumns {
         RuleColumn("Destination", values: Destination.allCases)
         RuleColumn("Service", values: Service.allCases)
-        RuleColumn("Member", values: [true, false])
-        RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99)
+        RuleColumn("Member", values: [true, false]).allowingWildcard()
+        RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99).allowingWildcard()
     }
     let policy = ShippingPolicy()
     let table = RuleTable(
         columns: columns,
         rows: {
-            RuleRow(.value(.domestic), .value(.standard), true, .any, action: 0)
+            RuleRow(.domestic, .standard, true, .any, action: 0)
             RuleRow(.domestic, .standard, false, true, action: 0)
             RuleRow(.domestic, .standard, false, false, action: 5)
-            RuleRow(.value(.domestic), .value(.express), .any, .any, action: 10)
-            RuleRow(.value(.international), .value(.standard), .any, .any, action: 15)
-            RuleRow(.value(.international), .value(.express), .any, .any, action: 25)
+            RuleRow(.domestic, .express, .any, .any, action: 10)
+            RuleRow(.international, .standard, .any, .any, action: 15)
+            RuleRow(.international, .express, .any, .any, action: 25)
         },
         perform: policy.shippingFeeInDollars
     )
@@ -205,7 +205,7 @@ func shippingFeesMatchAllSixteenCombinations() {
 
 The six rows specify the fees. The four columns generate the 16 orders, and `#verifyRules` calls the same policy method for each one. Remove the $5 row and the verifier identifies the uncovered domestic standard order for a nonmember at $29.99. It also reports overlapping rows before calling the policy.
 
-If the fee is a property of an order, use `perform: Order.init, expect: \.shippingFeeInDollars` to check the same rates. The row-builder form of `rows:` and the key-path form of `expect:` were added after `0.2.0`. On `0.2.0`, pass the rows as an array to `RuleTable(columns:rows:perform:)`. [Decision-rule guide](Sources/TestDesign/TestDesign.docc/TestingRules.md)
+If the fee is a property of an order, use `perform: Order.init, expect: \.shippingFeeInDollars` to check the same rates. The row builder, `.allowingWildcard()`, and key-path `expect:` were added after `0.2.0`. On `0.2.0`, declare plain columns, wrap exact cells of wildcard rows in `.value(...)`, and pass the rows as an array. [Decision-rule guide](Sources/TestDesign/TestDesign.docc/TestingRules.md)
 
 The guide also shows how to [pass a binary operator](Sources/TestDesign/TestDesign.docc/TestingRules.md#pass-an-operator), [compare with a tolerance](Sources/TestDesign/TestDesign.docc/TestingRules.md#compare-with-a-tolerance), and [check a property of an async result](Sources/TestDesign/TestDesign.docc/TestingRules.md#check-a-property-of-an-asynchronous-result).
 
@@ -281,6 +281,7 @@ When a rule's `perform:` or `expect:` closure is asynchronous, pass it to `RuleT
 
 ## Migrating from 0.2.0
 
+- For positional `RuleRow` rules, add `.allowingWildcard()` to each column or condition that uses `.any`. Pass plain values for the other columns. If you declare a row’s type explicitly, use `RuleMatch<Value>` for each marked column. For example, a row with an `Int` outcome, an exact `Destination`, and a wildcard-enabled `Bool` has type `RuleRow<Int, Destination, RuleMatch<Bool>>`.
 - Rename `TransitionTableDefinition` to `TransitionTable` wherever you declare states and transition rules.
 - Move the former `TransitionTable` or `AsyncTransitionTable` initializer's arguments directly into `#verifyTransitions(table, initial: makeSubject, perform: send)`. Include `expect:` if you check the event handler's result. This also replaces the generic `TransitionTable<Execution>` on earlier revisions of `main`.
 - Replace `AsyncRuleTable(...)` with `RuleTable(...)`. Swift infers synchronous or asynchronous verification from the closures you pass.

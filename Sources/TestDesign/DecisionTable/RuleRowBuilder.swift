@@ -7,58 +7,49 @@
 
 /// One row of a decision table, with entries in the order of its columns.
 public struct RuleRow<Outcome: Sendable, each Value: Hashable & Sendable>: Sendable {
-    private let matches: (repeat RuleMatch<each Value>)
+    private let values: (repeat each Value)?
     private let disposition: RuleDisposition<Outcome>
 
-    /// Specifies the action for an exact combination of column values.
+    /// Specifies the action for the entries in column order.
+    /// Each entry uses the column's value type, or `RuleMatch<Value>` for a column
+    /// declared with `allowingWildcard()`.
     public init(_ values: repeat each Value, action: Outcome) {
-        self.init(matches: repeat .value(each values), disposition: .outcome(action))
+        self.init(values: (repeat each values), disposition: .outcome(action))
     }
 
-    /// Specifies an action using an exact match or a wildcard for every column.
-    public init(_ matches: repeat RuleMatch<each Value>, action: Outcome) {
-        self.init(matches: repeat each matches, disposition: .outcome(action))
-    }
-
-    /// Specifies an action for a combination containing explicit don't-care entries.
-    public init(matching matches: repeat RuleMatch<each Value>, action: Outcome) {
-        self.init(matches: repeat each matches, disposition: .outcome(action))
+    /// Specifies an action with explicitly labeled positional entries.
+    public init(matching values: repeat each Value, action: Outcome) {
+        self.init(repeat each values, action: action)
     }
 
     /// Identifies an impossible combination and explains why it cannot occur.
     public init(_ values: repeat each Value, infeasibleBecause reason: String) {
-        self.init(matches: repeat .value(each values), disposition: .infeasible(reason))
+        self.init(values: (repeat each values), disposition: .infeasible(reason))
     }
 
     /// Records a question that prevents determining the action for this combination.
     public init(_ values: repeat each Value, unresolvedBecause question: String) {
-        self.init(matches: repeat .value(each values), disposition: .unresolved(question))
+        self.init(values: (repeat each values), disposition: .unresolved(question))
     }
 
-    private init(matches: repeat RuleMatch<each Value>, disposition: RuleDisposition<Outcome>) {
-        self.matches = (repeat each matches)
+    private init(values: (repeat each Value)?, disposition: RuleDisposition<Outcome>) {
+        self.values = values
         self.disposition = disposition
     }
 
     /// Supplies the outcome when no explicit row matches, including a nil outcome.
     public static func otherwise(_ outcome: Outcome) -> Self {
-        Self(matches: repeat RuleMatch<each Value>.any, disposition: .otherwise(outcome))
+        Self(values: nil, disposition: .otherwise(outcome))
     }
 
-    fileprivate init(flattening row: RuleRow<Outcome, repeat RuleMatch<each Value>>) {
-        func flatten<V>(_ entry: RuleMatch<RuleMatch<V>>) -> RuleMatch<V> {
-            switch entry {
-            case .any: .any
-            case let .value(match): match
-            }
-        }
-        self.init(matches: repeat flatten(each row.matches), disposition: row.disposition)
-    }
-
-    func specification(for columns: repeat ConditionValues<each Value>) -> RuleSpecification<Outcome> {
+    func specification(for columns: repeat RuleEntryColumn<each Value>) -> RuleSpecification<Outcome> {
         var entries: [RuleEntry] = []
-        for (column, match) in repeat (each columns, each matches) {
-            entries.append(column.entry(matching: match))
+        if let values {
+            for (column, value) in repeat (each columns, each values) {
+                entries.append(column.entry(for: value))
+            }
+        } else {
+            for column in repeat each columns { entries.append(column.any) }
         }
         return RuleSpecification(entries: entries, disposition: disposition)
     }
@@ -82,11 +73,7 @@ extension RulePatternBuilding {
 
 /// Collects the rows of a decision table in their declaration order.
 @resultBuilder
-public struct RuleRowBuilder<Outcome: Sendable, each Value: Hashable & Sendable>: RulePatternBuilding {
-    public static func rule(for row: RuleRow<Outcome, repeat RuleMatch<each Value>>) -> RuleRow<Outcome, repeat each Value> {
-        RuleRow<Outcome, repeat each Value>(flattening: row)
-    }
-
+public struct RuleRowBuilder<Outcome: Sendable, each Value: Hashable & Sendable> {
     /// Preserves the column types for enum literals and optional actions in each row.
     public static func buildExpression(_ row: RuleRow<Outcome, repeat each Value>) -> [RuleRow<Outcome, repeat each Value>] { [row] }
 

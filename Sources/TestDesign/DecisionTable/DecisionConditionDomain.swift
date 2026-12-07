@@ -40,13 +40,38 @@ final class ConditionValues<Value: Hashable & Sendable>: DecisionConditionDomain
         values.firstIndex(of: value)
     }
 
-    func entry(matching match: RuleMatch<Value>) -> RuleEntry {
+    func entry(for value: Value) -> RuleEntry {
+        let selection = index(of: value).map(EntryValue.index) ?? .undeclared(String(describing: value))
+        return RuleEntry(condition: self, selection: selection)
+    }
+}
+
+/// Associates the row's entry type with the original condition domain.
+struct RuleEntryColumn<Entry: Hashable & Sendable>: Sendable {
+    let domain: any DecisionConditionDomain
+    private let resolve: @Sendable (Entry) -> RuleEntry
+
+    init(_ values: ConditionValues<Entry>) {
+        self.init(domain: values, resolve: values.entry(for:))
+    }
+
+    private init(domain: any DecisionConditionDomain, resolve: @escaping @Sendable (Entry) -> RuleEntry) {
+        self.domain = domain
+        self.resolve = resolve
+    }
+
+    var any: RuleEntry { RuleEntry(condition: domain, selection: .any) }
+
+    func entry(for value: Entry) -> RuleEntry { resolve(value) }
+
+    func entry(matching match: RuleMatch<Entry>) -> RuleEntry {
         switch match {
-        case .any:
-            return RuleEntry(condition: self, selection: .any)
-        case let .value(value):
-            let selection = index(of: value).map(EntryValue.index) ?? .undeclared(String(describing: value))
-            return RuleEntry(condition: self, selection: selection)
+        case .any: any
+        case let .value(value): entry(for: value)
         }
+    }
+
+    func allowingWildcard() -> RuleEntryColumn<RuleMatch<Entry>> {
+        RuleEntryColumn<RuleMatch<Entry>>(domain: domain, resolve: entry(matching:))
     }
 }

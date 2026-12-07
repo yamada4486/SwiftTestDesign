@@ -21,7 +21,7 @@ public struct DecisionTable<Input: Hashable & Sendable, Outcome: Sendable>: Send
         var conditions: [any DecisionTableCondition<Input>] = []
         for column in repeat each columns { conditions.append(column) }
         self.conditions = conditions
-        matrix = DecisionMatrix(repeat (each columns).values, rules: rules())
+        matrix = DecisionMatrix(repeat (each columns).rowColumn, rules: rules())
     }
 
     /// Declares rules whose entries identify their conditions in any order, with the width checked at compile time.

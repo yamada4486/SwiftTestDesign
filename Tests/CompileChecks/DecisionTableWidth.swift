@@ -40,8 +40,9 @@ private func checkDecisionTableColumnTypes() {
     let size = DecisionCondition("Size", \Shipment.size)
     let region = DecisionCondition("Region", \Shipment.region)
     _ = DecisionTable(size, region) { RuleRow(.small, .local, action: 100) }
+    _ = DecisionTable(size, region.allowingWildcard()) { RuleRow(.small, .any, action: 100) }
 
-    _ = DecisionTable(size, region) { RuleRow(.local, .small, action: 100) } // expected-error {{reference to member 'local' cannot be resolved without a contextual type}} expected-error {{reference to member 'small' cannot be resolved without a contextual type}}
+    _ = DecisionTable(size, region) { RuleRow(.local, .small, action: 100) } // expected-error {{type 'Size' has no member 'local'}} expected-error {{type 'Region' has no member 'small'}}
     let oneColumn = RuleRow(Size.small, action: 100)
     _ = DecisionTable(size, region) { oneColumn } // expected-error {{pack expansion requires that 'Size' and 'Size, Region' have the same shape}}
 }
@@ -53,13 +54,18 @@ private func checkVerificationArgumentTypes() {
     let perform: (Int, Region) -> Int = { grams, _ in grams }
 
     _ = RuleTable(columns: columns, rows: [.init(true, .local, action: 100)], perform: perform)
-    _ = RuleTable(columns: columns, rows: [.init(.value(true), .any, action: 100)], perform: perform)
-    _ = RuleTable(columns: columns, rows: [.init(.any, .value(.local), action: 100)], perform: perform)
-    _ = RuleTable(columns: columns, rows: [.init(matching: .any, .any, action: 100)], perform: perform)
+    _ = RuleTable(columns: columns, rows: [.init(true, .any, action: 100)], perform: perform) // expected-error {{type 'Region' has no member 'any'}}
 
-    let threeColumns: RuleRow<Int, Bool, Region, Bool> = .init(.any, .value(.local), .any, action: 100)
+    let mixed = RuleColumns(heavyParcel.allowingWildcard(), region)
+    _ = RuleTable(columns: mixed, rows: [.init(.any, .local, action: 100)], perform: perform)
+    _ = RuleTable(columns: mixed, rows: { RuleRow(.any, .any, action: 100) }, perform: perform) // expected-error {{type 'Region' has no member 'any'}}
+    let patterns = RuleColumns(heavyParcel.allowingWildcard(), region.allowingWildcard())
+    _ = RuleTable(columns: patterns, rows: [.init(.any, .value(.local), action: 100)], perform: perform)
+    _ = RuleTable(columns: patterns, rows: [.init(matching: .any, .any, action: 100)], perform: perform)
+    _ = RuleTable(columns: patterns, rows: [.init(.any, .value(false), action: 100)], perform: perform) // expected-error {{cannot convert value of type 'Bool' to expected argument type 'Region'}}
+
+    let threeColumns: RuleRow<Int, Bool, Region, Bool> = .init(true, .local, false, action: 100)
     _ = RuleTable(columns: columns, rows: [threeColumns], perform: perform) // expected-error {{cannot convert value of type 'RuleRow<Int, Bool, Region, Bool>' to expected element type}} expected-note {{arguments to generic parameter 'Value'}}
-    _ = RuleTable(columns: columns, rows: [.init(.any, .value(false), action: 100)], perform: perform) // expected-error {{cannot convert value of type 'Bool' to expected argument type 'Region'}}
 
     _ = RuleTable(columns: columns, rows: [.otherwise(0)]) { grams, _ in
         let _: Bool = grams // expected-error {{type 'Int' cannot be used as a boolean}}
@@ -68,12 +74,16 @@ private func checkVerificationArgumentTypes() {
 }
 
 private func checkLiteralColumnTypes() {
-    let columns = RuleColumns(RuleColumn("Weight (kg)", values: [0.5, 1.5]), RuleColumn("Count", values: [1, 2]))
+    let columns = RuleColumns {
+        RuleColumn("Weight (kg)", values: [0.5, 1.5]).allowingWildcard()
+        RuleColumn("Count", values: [1, 2]).allowingWildcard()
+    }
     let perform: (Double, Int) -> Int = { _, count in count }
+    _ = RuleTable(columns: columns, rows: { RuleRow(.any, 2, action: 0) }, perform: perform)
 
-    // expected-error@+1 {{cannot convert value of type 'String' to expected argument type 'RuleMatch<Double>'}}
+    // expected-error@+1 {{generic enum 'RuleMatch' requires that 'Double' conform to 'ExpressibleByStringLiteral'}}
     _ = RuleTable(columns: columns, rows: [.init("0.5", .any, action: 0)], perform: perform)
-    // expected-error@+1 {{cannot convert value of type 'Double' to expected argument type 'RuleMatch<Int>'}}
+    // expected-error@+1 {{generic enum 'RuleMatch' requires that 'Int' conform to 'ExpressibleByFloatLiteral'}}
     _ = RuleTable(columns: columns, rows: [.init(.any, 1.5, action: 0)], perform: perform)
 }
 
@@ -89,5 +99,5 @@ private func checkColumnBuilderAndArrayRules() {
     let perform: (Size, Region) -> Int = { _, _ in 0 }
     _ = RuleTable(columns: columns, rows: { RuleRow(.small, .local, action: 0) }, perform: perform)
     _ = RuleTable(columns: columns, rows: { oneColumn }, perform: perform) // expected-error {{pack expansion requires that 'Size' and 'Size, Region' have the same shape}}
-    _ = RuleTable(columns: columns, rows: { RuleRow(.local, .small, action: 0) }, perform: perform) // expected-error {{reference to member 'local' cannot be resolved without a contextual type}} expected-error {{reference to member 'small' cannot be resolved without a contextual type}}
+    _ = RuleTable(columns: columns, rows: { RuleRow(.local, .small, action: 0) }, perform: perform) // expected-error {{type 'Size' has no member 'local'}} expected-error {{type 'Region' has no member 'small'}}
 }

@@ -11,12 +11,12 @@
 /// Each rule takes one value per column. The operation receives the corresponding
 /// representative inputs in the same order.
 public struct RuleColumns<Inputs: Sendable, each Value: Hashable & Sendable>: Sendable {
-    private let values: (repeat ConditionValues<each Value>)
+    private let rowColumns: (repeat RuleEntryColumn<each Value>)
     private let inputsAt: @Sendable ([Int]) -> Inputs
 
     /// Captures each column's condition values and their representative inputs in declaration order.
     public init<each Input>(_ columns: repeat RuleColumn<each Value, each Input>) where Inputs == (repeat each Input) {
-        values = (repeat (each columns).values)
+        rowColumns = (repeat (each columns).rowColumn)
         inputsAt = { indices in
             var position = 0
             func input<V, I>(for column: RuleColumn<V, I>) -> I {
@@ -33,7 +33,7 @@ public struct RuleColumns<Inputs: Sendable, each Value: Hashable & Sendable>: Se
     }
 
     func cases<Outcome>(for rows: [RuleRow<Outcome, repeat each Value>]) throws -> [DecisionCase<Inputs, Outcome>] {
-        let matrix = DecisionMatrix(repeat each values, rules: rows)
+        let matrix = DecisionMatrix(repeat each rowColumns, rules: rows)
         return try matrix.cases(inputsAt: inputsAt)
     }
 }

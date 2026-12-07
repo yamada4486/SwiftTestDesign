@@ -159,18 +159,18 @@ struct ShippingFeeRuleTests {
         let columns = RuleColumns {
             RuleColumn("Destination", values: Destination.allCases)
             RuleColumn("Service", values: Service.allCases)
-            RuleColumn("Member", values: [true, false])
-            RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99)
+            RuleColumn("Member", values: [true, false]).allowingWildcard()
+            RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99).allowingWildcard()
         }
         let ruleTable = RuleTable(
             columns: columns,
             rows: {
-                RuleRow(.value(.domestic), .value(.standard), true, .any, action: 0)
+                RuleRow(.domestic, .standard, true, .any, action: 0)
                 RuleRow(.domestic, .standard, false, true, action: 0)
                 RuleRow(.domestic, .standard, false, false, action: 5)
-                RuleRow(.value(.domestic), .value(.express), .any, .any, action: 10)
-                RuleRow(.value(.international), .value(.standard), .any, .any, action: 15)
-                RuleRow(.value(.international), .value(.express), .any, .any, action: 25)
+                RuleRow(.domestic, .express, .any, .any, action: 10)
+                RuleRow(.international, .standard, .any, .any, action: 15)
+                RuleRow(.international, .express, .any, .any, action: 25)
             },
             perform: Order.init, expect: \.shippingFeeInDollars
         )
@@ -179,7 +179,9 @@ struct ShippingFeeRuleTests {
 }
 ```
 
-The row builder infers the column types from `columns:` and collects the six `RuleRow` expressions in declaration order. An exact row accepts enum cases such as `.domestic` directly. In a row with `.any`, wrap each exact enum case in `.value(...)`. The last row covers all four international express orders, and the verifier checks the $25 fee for each one. To reuse an array of rules, pass it to `rows:`.
+The row builder infers each cell’s type from its column. The destination and service columns take enum cases directly. Calling `.allowingWildcard()` on the two Boolean columns lets each row supply `true`, `false`, or `.any` in those positions. The last row covers all four international express orders. To reuse an array of rules, pass it to `rows:`.
+
+For an optional column, `nil` selects the missing value. If you mark that column with `.allowingWildcard()`, use `.value(nil)` to select the missing value and `.any` to accept every declared value, including `nil`.
 
 `Order.init` receives the destination, service, membership status, and representative subtotal in column order. A `true` in the subtotal column selects the `yes:` value ($30). The `expect:` key path reads the fee from the order, which the table compares with the matching row’s expected fee using `==`. If a method takes those four inputs and returns the fee directly, pass it as `perform:` and use the default comparison.
 
@@ -251,7 +253,7 @@ func catalogSearchReturnsTheExpectedNumberOfTitles() async {
 
 ## Pass a column array
 
-When the column values and representative inputs share the same types, pass a Swift array directly. For domestic standard shipping, only membership and the subtotal threshold affect the fee. These two columns use yes/no answers, so the operation receives a `[Bool]` in column order. A ``RuleArrayRow`` supplies an array of matches, and validation checks its width before the first case.
+When the column values and representative inputs share the same types, pass a Swift array directly. For domestic standard shipping, only membership and the subtotal threshold affect the fee. These two columns use yes/no answers, so the operation receives a `[Bool]` in column order. Each cell in a ``RuleArrayRow`` already accepts a ``RuleMatch``, so these columns can use `.any` directly. Validation checks the row width before the first case.
 
 ```swift
 @Test
@@ -274,7 +276,7 @@ func eitherConditionQualifiesForFreeDomesticStandardShipping() {
 
 ## Classify existing inputs
 
-If you already have orders, create a ``DecisionTable`` and use a ``DecisionCondition`` for each property or predicate that determines the fee. Declare the same six shipping rules in the table's builder to check the orders in the order supplied.
+If you already have orders, create a ``DecisionTable`` and use a ``DecisionCondition`` for each property or predicate that determines the fee. Call `.allowingWildcard()` on each positional condition that uses `.any`, just as you would for a ``RuleColumn``. In a table that uses named `conditionValues:` entries, use `condition.is(value)` for an exact match and `condition.any` for a wildcard.
 
 ```swift
 @Test
@@ -282,15 +284,16 @@ func eachOrderReceivesTheFeeForItsMatchingRule() {
     let table = DecisionTable<Order, Decimal>(
         DecisionCondition("Destination", \Order.destination),
         DecisionCondition("Service", \Order.service),
-        DecisionCondition("Member", \Order.isMember),
+        DecisionCondition("Member", \Order.isMember).allowingWildcard(),
         DecisionCondition("Subtotal of at least $30", isSatisfiedBy: { $0.subtotalInDollars >= 30 })
+            .allowingWildcard()
     ) {
-        RuleRow(.value(.domestic), .value(.standard), .value(true), .any, action: 0)
+        RuleRow(.domestic, .standard, true, .any, action: 0)
         RuleRow(.domestic, .standard, false, true, action: 0)
         RuleRow(.domestic, .standard, false, false, action: 5)
-        RuleRow(.value(.domestic), .value(.express), .any, .any, action: 10)
-        RuleRow(.value(.international), .value(.standard), .any, .any, action: 15)
-        RuleRow(.value(.international), .value(.express), .any, .any, action: 25)
+        RuleRow(.domestic, .express, .any, .any, action: 10)
+        RuleRow(.international, .standard, .any, .any, action: 15)
+        RuleRow(.international, .express, .any, .any, action: 25)
     }
 
     let orders = [
