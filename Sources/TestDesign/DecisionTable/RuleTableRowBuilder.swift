@@ -26,20 +26,6 @@ public enum RuleTableRowBuilder<Table: RuleTableOperation> {
         rows.map { RuleTableRow(fields: $0.values, disposition: $0.disposition) }
     }
 
-    /// Includes a row for a dynamic array of columns.
-    public static func buildExpression<Value>(
-        _ row: RuleArrayRow<Value, Table.Outcome>
-    ) -> [RuleTableRow<Table>] where Table.Fields == [RuleMatch<Value>] {
-        [RuleTableRow(fields: row.disposition.isFallback ? nil : row.matches, disposition: row.disposition)]
-    }
-
-    /// Includes rows for a dynamic array of columns.
-    public static func buildExpression<Value>(
-        _ rows: [RuleArrayRow<Value, Table.Outcome>]
-    ) -> [RuleTableRow<Table>] where Table.Fields == [RuleMatch<Value>] {
-        rows.map { RuleTableRow(fields: $0.disposition.isFallback ? nil : $0.matches, disposition: $0.disposition) }
-    }
-
     /// Collects the rows from successive declarations.
     public static func buildBlock(_ components: [RuleTableRow<Table>]...) -> [RuleTableRow<Table>] {
         components.flatMap { $0 }

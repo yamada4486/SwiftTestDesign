@@ -213,7 +213,7 @@ func shippingFeesMatchAllSixteenCombinations() async {
 
 The six rows specify the fees. The four columns generate the 16 orders. `perform` receives one tuple per order in column order. The subtotal field in a row matches a Boolean, while the operation receives the corresponding dollar amount. `Fields` declares the row cell types when they differ from the inputs to `perform`.
 
-The verifier compares each result with the expected fee using `==`. Remove the $5 row and it reports the uncovered domestic standard order for a nonmember at $29.99. It also reports overlapping rows before calling the policy. Always write `await #verifyRules(table)`, including when `perform` is synchronous.
+`perform` returns a `Decimal`, and each row’s `action:` is the expected `Decimal` fee. You can omit `expect(_:_:)` because `Decimal` conforms to `Equatable` and the default implementation compares the two fees using `==`. Remove the $5 row and the verifier reports the uncovered domestic standard order for a nonmember at $29.99. It also reports overlapping rows before calling the policy. Always write `await #verifyRules(table)`, including when `perform` is synchronous.
 
 Implement `expect(_:_:)` in the table to compare a property of the result or allow a tolerance. Both `perform` and `expect` can be synchronous, asynchronous, or throwing. [Tolerance example](Sources/TestDesign/TestDesign.docc/TestingRules.md#compare-with-a-tolerance) · [Asynchronous search example](Sources/TestDesign/TestDesign.docc/TestingRules.md#check-a-property-of-an-asynchronous-result)
 

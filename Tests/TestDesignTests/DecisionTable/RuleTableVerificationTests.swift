@@ -120,14 +120,17 @@ struct RuleTableVerificationTests {
             }
         }
 
-        let valid = Counts([.init([true, .any], action: 1), .otherwise(0)])
+        let valid = Counts([RuleRow([true, .any], action: 1), .otherwise(0)])
         await #verifyRules(valid)
         #expect(valid.visited == [[1, 1], [1, 0], [0, 1], [0, 0]])
 
-        let invalid = Counts([.init([true], action: 1)])
-        let failures = await verificationFailures { await #verifyRules(invalid) }
-        #expect(invalid.visited.isEmpty)
-        #expect(failures == ["Invalid decision table: Rule R1 requires one entry per column (expected 2, found 1)."])
+        let wrongWidths: [[RuleMatch<Bool>]] = [[], [true]]
+        for matches in wrongWidths {
+            let invalid = Counts([.init(matches, action: 1)])
+            let failures = await verificationFailures { await #verifyRules(invalid) }
+            #expect(invalid.visited.isEmpty)
+            #expect(failures == ["Invalid decision table: Rule R1 requires one entry per column (expected 2, found \(matches.count))."])
+        }
     }
 
     @Test

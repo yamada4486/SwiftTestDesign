@@ -192,7 +192,21 @@ func ordersHaveTheExpectedShippingFees() async {
 
 The row builder accepts one rule per line, a previously defined array of rules, or a `for` loop. For an optional column, `nil` matches the missing value. In a wildcard-enabled optional column, use `.value(nil)` for an exact match and `.any` for every declared value, including `nil`.
 
-Verification checks coverage and overlaps before creating any orders. It then calls `perform` and `expect` for each of the 16 cases. The default comparison uses `==` when the operation returns the same equatable type as the expected outcome. Here `expect` compares an order's fee with the amount in its row. A failed comparison or thrown error reports the case at the macro invocation and verification continues with the next case.
+Verification checks coverage and overlaps before creating any orders. It then calls `perform` and `expect` for each of the 16 cases. Here `expect` compares an order's fee with the amount in its row. A failed comparison or thrown error reports the case at the macro invocation and verification continues with the next case.
+
+### Return the shipping fee directly
+
+When `perform` returns the same `Equatable` type as the row's `action:` value, you can omit `expect`. In `ShippingFeeTable`, replace the two methods with the following one. It returns the fee as a `Decimal`, so the default comparison checks it against the expected fee using `==`.
+
+```swift
+func perform(_ inputs: (Destination, Service, Bool, Decimal)) -> Decimal {
+    let (destination, service, isMember, subtotal) = inputs
+    let order = Order(
+        destination: destination, service: service, isMember: isMember, subtotalInDollars: subtotal
+    )
+    return order.shippingFeeInDollars
+}
+```
 
 ## Use a binary operator
 
@@ -295,7 +309,7 @@ func catalogSearchReturnsTheExpectedNumberOfTitles() async {
 
 ## Supply columns as an array
 
-Use an array of ``RuleColumn`` values when the number of columns comes from test data and each column has the same type. For domestic standard shipping, membership and the subtotal threshold are both yes/no questions. The operation receives the answers as a `[Bool]` in column order. Declare `Fields` as `[RuleMatch<Bool>]` so the compiler checks each cell against the array’s element type. Validation checks each ``RuleArrayRow`` against the number of columns before running the first case.
+Use an array of ``RuleColumn`` values when the number of columns comes from test data and each column has the same type. For domestic standard shipping, membership and the subtotal threshold are both yes/no questions. The operation receives the answers as a `[Bool]` in column order. Declare `Fields` as `[RuleMatch<Bool>]` and pass an array of matches to each ``RuleRow``. Verification checks the array length before running the first case. For separately declared rows, `RuleArrayRow<Bool, Int>` is a shorthand for `RuleRow<Int, [RuleMatch<Bool>]>`.
 
 ```swift
 private struct FreeShippingTable: RuleTable {
@@ -308,11 +322,9 @@ private struct FreeShippingTable: RuleTable {
     }
 
     var rows: some RuleRows {
-        [
-            RuleArrayRow([true, .any], action: 0),
-            RuleArrayRow([false, true], action: 0),
-            .otherwise(5)
-        ]
+        RuleRow([true, .any], action: 0)
+        RuleRow([false, true], action: 0)
+        RuleRow.otherwise(5)
     }
 
     func perform(_ answers: [Bool]) -> Int {

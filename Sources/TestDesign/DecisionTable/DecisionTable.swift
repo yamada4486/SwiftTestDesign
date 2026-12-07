@@ -20,8 +20,11 @@ public struct DecisionTable<Input: Hashable & Sendable, Outcome: Sendable>: Send
     ) {
         var conditions: [any DecisionTableCondition<Input>] = []
         for column in repeat each columns { conditions.append(column) }
-        self.conditions = conditions
-        matrix = DecisionMatrix(repeat (each columns).rowColumn, rules: rules())
+        let specifications = rules().map { row in
+            let entries = ruleEntries(for: row.values, columns: repeat (each columns).rowColumn)
+            return RuleSpecification(entries: entries, disposition: row.disposition)
+        }
+        self.init(conditions: conditions, specifications: specifications)
     }
 
     /// Declares rules whose entries identify their conditions in any order, with the width checked at compile time.
@@ -29,8 +32,12 @@ public struct DecisionTable<Input: Hashable & Sendable, Outcome: Sendable>: Send
         conditions: InlineArray<count, any DecisionTableCondition<Input>>,
         rules: [DecisionRule<count, Input, Outcome>]
     ) {
-        self.conditions = (0..<count).map { conditions[$0] }
-        matrix = DecisionMatrix(conditions: self.conditions.map(\.domain), rules: rules.map(\.specification))
+        self.init(conditions: (0..<count).map { conditions[$0] }, specifications: rules.map(\.specification))
+    }
+
+    private init(conditions: [any DecisionTableCondition<Input>], specifications: [RuleSpecification<Outcome>]) {
+        self.conditions = conditions
+        matrix = DecisionMatrix(conditions: conditions.map(\.domain), rules: specifications)
     }
 
     /// Checks that the rules account for every combination of declared values.

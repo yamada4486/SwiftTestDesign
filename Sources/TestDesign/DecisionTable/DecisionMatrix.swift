@@ -65,14 +65,6 @@ struct DecisionMatrix<Outcome: Sendable>: Sendable {
     }
 }
 
-extension DecisionMatrix {
-    init<each Value>(_ conditions: repeat RuleEntryColumn<each Value>, rules: [RuleRow<Outcome, repeat each Value>]) {
-        var domains: [any DecisionConditionDomain] = []
-        for condition in repeat each conditions { domains.append(condition.domain) }
-        self.init(conditions: domains, rules: rules.map { $0.specification(for: repeat each conditions) })
-    }
-}
-
 private extension DecisionMatrix {
     func caseDescription(_ indices: [Int], rule: Int) -> String {
         "\(ruleName(at: rule)) (\(description(of: indices)))"

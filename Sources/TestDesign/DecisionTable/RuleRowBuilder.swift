@@ -36,11 +36,12 @@ public struct RuleRow<Outcome: Sendable, each Value: Hashable & Sendable>: Senda
     public static func otherwise(_ outcome: Outcome) -> Self {
         Self(values: nil, disposition: .otherwise(outcome))
     }
-
-    func specification(for columns: repeat RuleEntryColumn<each Value>) -> RuleSpecification<Outcome> {
-        RuleSpecification(entries: ruleEntries(for: values, columns: repeat each columns), disposition: disposition)
-    }
 }
+
+/// A ``RuleRow`` for a dynamic array of columns. Each element matches one column.
+///
+/// Verification checks the number of matches before executing the first case.
+public typealias RuleArrayRow<Value: Hashable & Sendable, Outcome: Sendable> = RuleRow<Outcome, [RuleMatch<Value>]>
 
 /// Resolves positional entries against their own column domains. A fallback accepts every value.
 func ruleEntries<each Value>(
