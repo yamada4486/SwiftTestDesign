@@ -23,11 +23,11 @@ public macro verifyRules<Table: RuleTable>(_ table: Table) = #externalMacro(modu
 /// Return a fresh subject from `initial`. After the cell reaches its destination,
 /// `expect` checks the result from `perform` against the source state and event.
 @freestanding(expression)
-public macro verifyTransitions<Subject, StateID, EventID, Result>(
-    _ table: TransitionTable<Subject, StateID, EventID>,
-    initial: () throws -> Subject,
-    perform: (_ subject: inout Subject, _ event: EventID) throws -> Result,
-    expect: (_ result: Result, _ source: StateID, _ event: EventID) throws -> Bool = { _, _, _ in true }
+public macro verifyTransitions<Table: TransitionTable, Result>(
+    _ table: Table,
+    initial: () throws -> Table.Subject,
+    perform: (_ subject: inout Table.Subject, _ event: Table.EventID) throws -> Result,
+    expect: (_ result: Result, _ source: Table.StateID, _ event: Table.EventID) throws -> Bool = { _, _, _ in true }
 ) = #externalMacro(module: "TestDesignMacros", type: "VerifyTransitionsMacro")
 
 /// Checks each state and event pair in order on the calling actor.
@@ -37,9 +37,9 @@ public macro verifyTransitions<Subject, StateID, EventID, Result>(
 /// starts with a fresh subject. The optional `expect` closure receives the
 /// event result, source state, and event after the destination matches.
 @freestanding(expression)
-public macro verifyTransitions<Subject, StateID, EventID, Result>(
-    _ table: TransitionTable<Subject, StateID, EventID>,
-    initial: nonisolated(nonsending) () async throws -> Subject,
-    perform: nonisolated(nonsending) (_ subject: inout Subject, _ event: EventID) async throws -> Result,
-    expect: nonisolated(nonsending) (_ result: Result, _ source: StateID, _ event: EventID) async throws -> Bool = { _, _, _ in true }
+public macro verifyTransitions<Table: TransitionTable, Result>(
+    _ table: Table,
+    initial: nonisolated(nonsending) () async throws -> Table.Subject,
+    perform: nonisolated(nonsending) (_ subject: inout Table.Subject, _ event: Table.EventID) async throws -> Result,
+    expect: nonisolated(nonsending) (_ result: Result, _ source: Table.StateID, _ event: Table.EventID) async throws -> Bool = { _, _, _ in true }
 ) = #externalMacro(module: "TestDesignMacros", type: "VerifyTransitionsMacro")

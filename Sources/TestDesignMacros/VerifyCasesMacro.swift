@@ -34,12 +34,12 @@ enum VerifyTransitionsMacro: ExpressionMacro {
         in context: some MacroExpansionContext
     ) throws -> ExprSyntax {
         let (table, report) = try verificationArguments(of: node, in: context)
-        let method: ExprSyntax = "((\(table.expression.trimmed)) as TestDesign::TransitionTable)._verifyCases"
         return ExprSyntax(FunctionCallExprSyntax(
-            callee: method,
+            callee: "TestDesign::_verifyTransitions" as ExprSyntax,
             trailingClosure: node.trailingClosure,
             additionalTrailingClosures: node.additionalTrailingClosures
         ) {
+            table
             LabeledExprSyntax(label: "report", expression: report)
                 .with(\.trailingComma, table.trailingComma)
             node.arguments.dropFirst()

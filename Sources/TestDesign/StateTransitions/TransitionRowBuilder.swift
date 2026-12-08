@@ -11,6 +11,11 @@ public enum TransitionRowBuilder<Row> {
     /// Gives each row the state, field, or event types declared by its table.
     public static func buildExpression(_ row: Row) -> [Row] { [row] }
 
+    /// Includes previously declared rows in collection order.
+    public static func buildExpression(_ rows: some Collection<Row>) -> [Row] {
+        Array(rows)
+    }
+
     /// Collects rows in declaration order.
     public static func buildBlock(_ components: [Row]...) -> [Row] {
         components.flatMap { $0 }

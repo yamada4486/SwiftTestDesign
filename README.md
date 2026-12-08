@@ -221,41 +221,49 @@ For a table with just one column, see how a song preview handles tracks lasting 
 
 ## Test a sheet's state transitions
 
-A sheet can show content at medium or large height, search at either height, or edit at large height only. Define the observable states once and pass them to each transition table that uses them.
+A sheet can show content at medium or large height, search at either height, or edit at large height only. In a type conforming to `TransitionTable`, declare what the sheet looks like in each state in `states` and how it responds to each event in `events`.
 
 ```swift
-private let resizableDetents: Set<Detent> = [.medium, .large]
+import TestDesign
+import Testing
 
-struct SheetTransitionTests {
-    private let states = TransitionStates(
+private struct SheetTable: TransitionTable {
+    typealias EventID = SheetEvent
+
+    let initialState = SheetState.viewDetentMedium
+    let fields = TransitionFields(
         SheetState.self,
-        observing: TransitionField("isSearching", \Sheet.isSearching),
+        TransitionField("isSearching", \Sheet.isSearching),
         TransitionField("selectedDetent", \Sheet.selectedDetent),
         TransitionField("detents", \Sheet.detents)
-    ) {
+    )
+
+    var states: some StateRows {
+        let resizableDetents: Set<Detent> = [.medium, .large]
         TransitionState(.searching, matching: .value(true), .any, .value(resizableDetents))
         TransitionState(.viewDetentMedium, false, .medium, resizableDetents)
         TransitionState(.viewDetentLarge, false, .large, resizableDetents)
         TransitionState(.editLarge, false, .large, [.large])
     }
 
-    @Test
-    func sheetHandlesEveryEventInEachPresentationState() {
-        let table = TransitionTable(states: states, initialState: .viewDetentMedium, events: SheetEvent.self) {
-            for source in [SheetState.viewDetentMedium, .viewDetentLarge] {
-                TransitionEvent(.search, from: source, to: .searching)
-                TransitionEvent(.edit, from: source, to: .editLarge)
-            }
-            TransitionEvent(.finishEditing, from: .editLarge, to: .viewDetentLarge)
-            TransitionEvent(.requestMedium, from: .viewDetentLarge, to: .viewDetentMedium)
-            TransitionEvent(.reset, from: .any, to: .viewDetentMedium)
+    var events: some EventRows {
+        for source in [SheetState.viewDetentMedium, .viewDetentLarge] {
+            TransitionEvent(.search, from: source, to: .searching)
+            TransitionEvent(.edit, from: source, to: .editLarge)
         }
-        #verifyTransitions(
-            table,
-            initial: { Sheet() },
-            perform: { sheet, event in sheet.send(event) }
-        )
+        TransitionEvent(.finishEditing, from: .editLarge, to: .viewDetentLarge)
+        TransitionEvent(.requestMedium, from: .viewDetentLarge, to: .viewDetentMedium)
+        TransitionEvent(.reset, from: .any, to: .viewDetentMedium)
     }
+}
+
+@Test
+func sheetHandlesEveryEventInEachPresentationState() {
+    #verifyTransitions(
+        SheetTable(),
+        initial: { Sheet() },
+        perform: { sheet, event in sheet.send(event) }
+    )
 }
 ```
 
@@ -263,7 +271,7 @@ This test exercises all 20 state and event pairs. To check a request for medium 
 
 ## Installation
 
-The declarative `RuleTable` API is on `main`. It requires Swift 6.4 or later and a minimum deployment target of 26 on iOS, macOS, Mac Catalyst, watchOS, tvOS, and visionOS. Add the branch to your `Package.swift` dependencies to run these examples.
+The declarative `RuleTable` and `TransitionTable` APIs are on `main`. They require Swift 6.4 or later and a minimum deployment target of 26 on iOS, macOS, Mac Catalyst, watchOS, tvOS, and visionOS. Add the branch to your `Package.swift` dependencies to run these examples.
 
 ```swift
 .package(url: "https://github.com/yamada4486/SwiftTestDesign.git", branch: "main")
@@ -281,7 +289,7 @@ For decision tables, rename `Column` to `RuleColumn`, `Rule` to `RuleRow`, and `
 
 Replace `try verifyRules(...)` with `await #verifyRules(table)` in a test with a `RuleTable`.
 
-The old `verifyTransitions` ran a sequence of `Event` or `AsyncEvent` values in declaration order. To migrate a sequence to a table, describe the observable states with `TransitionStates` and declare the expected changes in a `TransitionTable`. Pass the table, a fresh subject factory, and the event handler to `#verifyTransitions`. Each state and event pair runs on its own subject. For tests that depend on one particular history, write the sequence and its assertions directly in a Swift Testing test.
+The old `verifyTransitions` ran a sequence of `Event` or `AsyncEvent` values in declaration order. To migrate a sequence to a table, describe the observable states and expected changes in a type conforming to `TransitionTable`. Pass the table, a fresh subject factory, and the event handler to `#verifyTransitions`. Each state and event pair runs on its own subject. For tests that depend on one particular history, write the sequence and its assertions directly in a Swift Testing test.
 
 When a transition's `initial:`, `perform:`, or `expect:` closure is asynchronous, use `await #verifyTransitions(...)`. Both verification macros record a thrown operation error at the call site and continue with the next case.
 
@@ -289,8 +297,8 @@ When a transition's `initial:`, `perform:`, or `expect:` closure is asynchronous
 
 - For positional `RuleRow` rules, add `.allowingWildcard()` to each column that uses `.any`. Pass plain values for the other columns. If you declare a row’s type explicitly, use `RuleMatch<Value>` for each marked column. For example, a row with an `Int` outcome, an exact `Destination`, and a wildcard-enabled `Bool` has type `RuleRow<Int, Destination, RuleMatch<Bool>>`.
 - Remove the `matching:` label from `RuleRow` calls. For example, write `RuleRow(.any, action: 0)` for a wildcard-enabled column.
-- Rename `TransitionTableDefinition` to `TransitionTable` wherever you declare states and transition rules.
-- Move the former `TransitionTable` or `AsyncTransitionTable` initializer's arguments directly into `#verifyTransitions(table, initial: makeSubject, perform: send)`. Include `expect:` if you check the event handler's result. This also replaces the generic `TransitionTable<Execution>` on earlier revisions of `main`.
+- Replace a `TransitionTableDefinition` or the earlier `TransitionTable(states:initialState:events:rules:)` initializer on `main` with a type conforming to `TransitionTable`. Declare `initialState` and `typealias EventID`. Move the state identifier type and observed fields into `TransitionFields`, the state rows into `var states: some StateRows`, and the event rules into `var events: some EventRows`. Each verification reads the state and event domains at the start of the run.
+- Pass the subject factory and handler from the former `TransitionTable` or `AsyncTransitionTable` initializer to `#verifyTransitions(table, initial: makeSubject, perform: send)`. Include `expect:` if you check the event handler's result.
 - Replace `RuleTable(columns:rows:perform:)` and `AsyncRuleTable(...)` with a type conforming to `RuleTable`. Move the column and row declarations into `columns` and `rows`. Move the operation into `perform(_:)`. Multiple columns pass their inputs as one tuple. For wildcard or mapped columns, declare the row cell types in `Fields`.
 - If you supplied an array of columns, declare each `RuleColumn` on its own line. Replace each `RuleArrayRow` with a `RuleRow` that takes one argument per column. For example, a row with two Boolean cells becomes `RuleRow(true, .any, action: 0)` when the second column allows wildcards. Its table declares `Fields` as `(Bool, RuleMatch<Bool>)`.
 - For custom comparisons, move the comparison into `expect(_:_:)`. For a key-path comparison such as `\.shippingFeeInDollars`, compare `actual.shippingFeeInDollars == expected` in that method.

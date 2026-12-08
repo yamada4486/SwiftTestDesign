@@ -14,40 +14,57 @@ private struct Toggle {
     var count = 0
 }
 
-private func checkStateAndEventTypes() {
-    let enabled = TransitionField("Enabled", \Toggle.enabled)
-    let count = TransitionField("Count", \Toggle.count)
-    _ = TransitionStates(State.self, observing: enabled, count) {
-        TransitionState(.off, false, "zero") // expected-error {{cannot convert value of type 'String' to expected argument type 'Int'}}
-    }
-    _ = TransitionStates<State, Toggle>(State.self) { // expected-error {{missing argument for parameter 'observing' in call}}
-        TransitionState(.off, false)
-    }
-    _ = TransitionStates(State.self, observing: enabled, count) {
-        TransitionState(.off, false) // expected-error {{missing argument for parameter #2 in call}}
-    }
-    _ = TransitionStates(State.self, observing: enabled) {
-        TransitionState(.off, false, 0) // expected-error {{extra argument in call}}
-    }
-    let states = TransitionStates(State.self, observing: enabled, count) {
+private struct ToggleTable: TransitionTable {
+    typealias EventID = Event
+
+    let initialState = State.off
+    let fields = TransitionFields(
+        State.self,
+        TransitionField("Enabled", \Toggle.enabled),
+        TransitionField("Count", \Toggle.count)
+    )
+
+    var states: some StateRows {
         TransitionState(.off, false, 0)
         TransitionState(.on, matching: .value(true), .any)
         TransitionState(.any, false, 1)
     }
-    _ = TransitionTable(states: states, initialState: .off, events: Event.self) {
+
+    var events: some EventRows {
         TransitionEvent(.toggle, from: State.any, to: .on)
         TransitionEvent(.reset, from: RuleMatch.any, to: .off)
     }
-    _ = TransitionTable(states: states, initialState: .off, events: Event.self) {
+
+    @TransitionRowBuilder<States.Element>
+    var wrongFieldType: some StateRows {
+        TransitionState(.off, false, "zero") // expected-error {{cannot convert value of type 'String' to expected argument type 'Int'}}
+    }
+
+    @TransitionRowBuilder<States.Element>
+    var missingField: some StateRows {
+        TransitionState(.off, false) // expected-error {{missing argument for parameter #2 in call}}
+    }
+
+    @TransitionRowBuilder<States.Element>
+    var extraField: some StateRows {
+        TransitionState(.off, false, 0, true) // expected-error {{extra argument in call}}
+    }
+
+    @TransitionRowBuilder<Events.Element>
+    var unknownEvent: some EventRows {
         TransitionEvent(.absent, from: .off, to: .on) // expected-error {{type 'Event' has no member 'absent'}}
     }
 }
 
-private func checkSubjectType(_ table: TransitionTable<Toggle, State, Event>) {
+private func checkFieldsAreRequired() {
+    _ = TransitionFields<State, Toggle, Bool>(State.self) // expected-error {{missing argument for parameter #2 in call}}
+}
+
+private func checkSubjectType(_ table: ToggleTable) {
     #verifyTransitions(table, initial: { "off" }, perform: { _, _ in }) // expected-error {{cannot convert value of type 'String' to closure result type 'Toggle'}}
 }
 
-private func checkSourcesCannotBeConstructedDirectly(_ table: TransitionTable<Toggle, State, Event>) {
+private func checkSourcesCannotBeConstructedDirectly(_ table: ToggleTable) {
     _ = TransitionState<State, Bool>(.on, true, initial: Toggle(enabled: true)) // expected-error {{extra argument 'initial' in call}}
     let makeToggle = { (state: State) in Toggle(enabled: state == .on) }
     // expected-error@+1 {{missing argument for parameter 'initial' in macro expansion}}

@@ -5,49 +5,51 @@
 //  Created by yamada4486 on 2026/12/05.
 //
 
-extension TransitionTable {
-    /// Runs each cell and reports the outcome to the expansion of `#verifyTransitions`.
-    public func _verifyCases<Result>(
-        report: (Bool, String) -> Void,
-        initial: () throws -> Subject,
-        perform: (_ subject: inout Subject, _ event: EventID) throws -> Result,
-        expect: (_ result: Result, _ source: StateID, _ event: EventID) throws -> Bool = { _, _, _ in true }
-    ) {
-        guard let plan = verificationPlan(reportingTo: report) else { return }
-        for (cell, preparation) in plan {
-            let name = describe(cell)
-            do {
-                let result = try verify(cell: cell, preparation: preparation, initial: initial, perform: perform)
-                let passed = try expect(result, cell.source, cell.event)
-                report(passed, passed ? name : "\(name): unexpected result \(String(reflecting: result)).")
-            } catch {
-                report(false, "\(name): \(error)")
-            }
-        }
-    }
-
-    /// Awaits each cell on the calling actor and reports the outcome to `#verifyTransitions`.
-    public nonisolated(nonsending) func _verifyCases<Result>(
-        report: (Bool, String) -> Void,
-        initial: nonisolated(nonsending) () async throws -> Subject,
-        perform: nonisolated(nonsending) (_ subject: inout Subject, _ event: EventID) async throws -> Result,
-        expect: nonisolated(nonsending) (_ result: Result, _ source: StateID, _ event: EventID) async throws -> Bool = { _, _, _ in true }
-    ) async {
-        guard let plan = verificationPlan(reportingTo: report) else { return }
-        for (cell, preparation) in plan {
-            let name = describe(cell)
-            do {
-                let result = try await verify(cell: cell, preparation: preparation, initial: initial, perform: perform)
-                let passed = try await expect(result, cell.source, cell.event)
-                report(passed, passed ? name : "\(name): unexpected result \(String(reflecting: result)).")
-            } catch {
-                report(false, "\(name): \(error)")
-            }
+/// Runs each cell and reports the outcome to the expansion of `#verifyTransitions`.
+public func _verifyTransitions<Table: TransitionTable, Result>(
+    _ table: Table,
+    report: (Bool, String) -> Void,
+    initial: () throws -> Table.Subject,
+    perform: (_ subject: inout Table.Subject, _ event: Table.EventID) throws -> Result,
+    expect: (_ result: Result, _ source: Table.StateID, _ event: Table.EventID) throws -> Bool = { _, _, _ in true }
+) {
+    let matrix = TransitionMatrix(table)
+    guard let plan = matrix.verificationPlan(reportingTo: report) else { return }
+    for (cell, preparation) in plan {
+        let name = matrix.describe(cell)
+        do {
+            let result = try matrix.verify(cell: cell, preparation: preparation, initial: initial, perform: perform)
+            let passed = try expect(result, cell.source, cell.event)
+            report(passed, passed ? name : "\(name): unexpected result \(String(reflecting: result)).")
+        } catch {
+            report(false, "\(name): \(error)")
         }
     }
 }
 
-private extension TransitionTable {
+/// Awaits each cell on the calling actor and reports the outcome to `#verifyTransitions`.
+public nonisolated(nonsending) func _verifyTransitions<Table: TransitionTable, Result>(
+    _ table: Table,
+    report: (Bool, String) -> Void,
+    initial: nonisolated(nonsending) () async throws -> Table.Subject,
+    perform: nonisolated(nonsending) (_ subject: inout Table.Subject, _ event: Table.EventID) async throws -> Result,
+    expect: nonisolated(nonsending) (_ result: Result, _ source: Table.StateID, _ event: Table.EventID) async throws -> Bool = { _, _, _ in true }
+) async {
+    let matrix = TransitionMatrix(table)
+    guard let plan = matrix.verificationPlan(reportingTo: report) else { return }
+    for (cell, preparation) in plan {
+        let name = matrix.describe(cell)
+        do {
+            let result = try await matrix.verify(cell: cell, preparation: preparation, initial: initial, perform: perform)
+            let passed = try await expect(result, cell.source, cell.event)
+            report(passed, passed ? name : "\(name): unexpected result \(String(reflecting: result)).")
+        } catch {
+            report(false, "\(name): \(error)")
+        }
+    }
+}
+
+private extension TransitionMatrix {
     func verificationPlan(
         reportingTo report: (Bool, String) -> Void
     ) -> (some Sequence<(cell: Row, preparation: [Row])>)? {

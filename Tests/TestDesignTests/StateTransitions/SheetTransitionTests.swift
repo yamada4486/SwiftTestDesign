@@ -10,33 +10,41 @@ import Testing
 
 private let resizableDetents: Set<Detent> = [.medium, .large]
 
-struct SheetTransitionTests {
-    private let states = TransitionStates(
+private struct SheetTable: TransitionTable {
+    typealias EventID = SheetEvent
+
+    let initialState = SheetState.viewDetentMedium
+    let fields = TransitionFields(
         SheetState.self,
-        observing: TransitionField("isSearching", \Sheet.isSearching),
+        TransitionField("isSearching", \Sheet.isSearching),
         TransitionField("selectedDetent", \Sheet.selectedDetent),
         TransitionField("detents", \Sheet.detents)
-    ) {
+    )
+
+    var states: some StateRows {
         TransitionState(.searching, matching: .value(true), .any, .value(resizableDetents))
         TransitionState(.viewDetentMedium, false, .medium, resizableDetents)
         TransitionState(.viewDetentLarge, false, .large, resizableDetents)
         TransitionState(.editLarge, false, .large, [.large])
     }
 
+    var events: some EventRows {
+        for source in [SheetState.viewDetentMedium, .viewDetentLarge] {
+            TransitionEvent(.search, from: source, to: .searching)
+            TransitionEvent(.edit, from: source, to: .editLarge)
+        }
+        TransitionEvent(.finishEditing, from: .editLarge, to: .viewDetentLarge)
+        TransitionEvent(.requestMedium, from: .viewDetentLarge, to: .viewDetentMedium)
+        TransitionEvent(.reset, from: .any, to: .viewDetentMedium)
+    }
+}
+
+struct SheetTransitionTests {
     @Test
     func sheetHandlesEveryEventInEachPresentationState() throws {
         var events: [SheetEvent] = []
         var paths: [SheetState: [SheetEvent: [SheetEvent]]] = [:]
-        let table = TransitionTable(states: states, initialState: .viewDetentMedium, events: SheetEvent.self) {
-            for source in [SheetState.viewDetentMedium, .viewDetentLarge] {
-                TransitionEvent(.search, from: source, to: .searching)
-                TransitionEvent(.edit, from: source, to: .editLarge)
-            }
-            TransitionEvent(.finishEditing, from: .editLarge, to: .viewDetentLarge)
-            TransitionEvent(.requestMedium, from: .viewDetentLarge, to: .viewDetentMedium)
-            TransitionEvent(.reset, from: .any, to: .viewDetentMedium)
-        }
-        #verifyTransitions(table, initial: { Sheet() }, perform: { sheet, event in
+        #verifyTransitions(SheetTable(), initial: { Sheet() }, perform: { sheet, event in
             events.append(event)
             sheet.send(event)
         }, expect: { _, source, event in

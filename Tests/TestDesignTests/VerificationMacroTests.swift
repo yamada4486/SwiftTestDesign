@@ -36,7 +36,7 @@ struct VerificationMacroTests {
 
     @Test
     func aFailedTransitionAndItsBrokenPreparationHaveDistinctCellDiagnostics() {
-        let table = Self.switchTable()
+        let table = SwitchTable()
         let captured = VerificationIssues()
         let invocationLine = #line + 2
         withKnownIssue {
@@ -57,7 +57,7 @@ struct VerificationMacroTests {
         #expect(inputs == [1, 2])
 
         var subjectsMade = 0
-        await #verifyTransitions(Self.switchTable(), initial: {
+        await #verifyTransitions(.powerSwitch, initial: {
             await Task.yield()
             subjectsMade += 1
             return false
@@ -67,12 +67,9 @@ struct VerificationMacroTests {
         #expect(subjectsMade == 2)
     }
 
-    private enum SwitchPosition: CaseIterable { case off, on }
-    private enum SwitchEvent: CaseIterable { case press }
-
     @Test @MainActor
     func aTableCanVerifySynchronousAndAsynchronousHandlersInTheSameTest() async {
-        let table = Self.switchTable()
+        let table = SwitchTable()
         var sources: [SwitchPosition] = []
         #verifyTransitions(table, initial: { false }) { position, _ in
             position = true
@@ -87,16 +84,29 @@ struct VerificationMacroTests {
             position = true
         }
     }
+}
 
-    private static func switchTable() -> TransitionTable<Bool, SwitchPosition, SwitchEvent> {
-        let states = TransitionStates(SwitchPosition.self, observing: TransitionField("isOn", \Bool.self)) {
-            TransitionState(.off, false)
-            TransitionState(.on, true)
-        }
-        return TransitionTable(states: states, initialState: .off, events: SwitchEvent.self) {
-            TransitionEvent(.press, from: .off, to: .on)
-        }
+private enum SwitchPosition: CaseIterable { case off, on }
+private enum SwitchEvent: CaseIterable { case press }
+
+private struct SwitchTable: TransitionTable {
+    typealias EventID = SwitchEvent
+
+    let initialState = SwitchPosition.off
+    let fields = TransitionFields(SwitchPosition.self, TransitionField("isOn", \Bool.self))
+
+    var states: some StateRows {
+        TransitionState(.off, false)
+        TransitionState(.on, true)
     }
+
+    var events: some EventRows {
+        TransitionEvent(.press, from: .off, to: .on)
+    }
+}
+
+private extension TransitionTable where Self == SwitchTable {
+    static var powerSwitch: Self { Self() }
 }
 
 private struct MemberShippingTable: RuleTable {
