@@ -255,21 +255,25 @@ private struct SheetTable: TransitionTable {
         TransitionEvent(.requestMedium, from: .viewDetentLarge, to: .viewDetentMedium)
         TransitionEvent(.reset, from: .any, to: .viewDetentMedium)
     }
+
+    func initial() -> Sheet {
+        Sheet()
+    }
+
+    func perform(_ sheet: inout Sheet, _ event: SheetEvent) {
+        sheet.send(event)
+    }
 }
 
 @Test
-func sheetHandlesEveryEventInEachPresentationState() {
-    #verifyTransitions(
-        SheetTable(),
-        initial: { Sheet() },
-        perform: { sheet, event in sheet.send(event) }
-    )
+func sheetHandlesEveryEventInEachPresentationState() async {
+    await #verifyTransitions(SheetTable())
 }
 ```
 
 This test exercises all 20 state and event pairs. To check a request for medium height while editing, the verifier creates a sheet, checks that it matches `.viewDetentMedium`, sends `.edit`, and checks for `.editLarge`. It then sends `.requestMedium` to that same sheet. Because the table omits this transition, the sheet must still match `.editLarge`.
 
-Call `try SheetTable().validate()` to check the declarations and reachability on their own. When running the table, pass `expect:` to check the event handler's return value. Use `await #verifyTransitions(...)` if `initial:`, `perform:`, or `expect:` is asynchronous. [State transition guide](Sources/TestDesign/TestDesign.docc/TestingTransitions.md) · [Complete sheet test and fixture](Tests/TestDesignTests/StateTransitions/SheetTransitionTests.swift)
+Implement `expect(_:_:_:)` on the table to check the return value from `perform` for a particular source state and event. Always call `await #verifyTransitions(table)`, including when the methods are synchronous. Call `try SheetTable().validate()` to check the declarations and reachability on their own. [State transition guide](Sources/TestDesign/TestDesign.docc/TestingTransitions.md) · [Complete sheet test and fixture](Tests/TestDesignTests/StateTransitions/SheetTransitionTests.swift)
 
 ## Installation
 

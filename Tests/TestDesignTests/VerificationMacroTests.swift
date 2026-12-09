@@ -35,12 +35,12 @@ struct VerificationMacroTests {
     }
 
     @Test
-    func aFailedTransitionAndItsBrokenPreparationHaveDistinctCellDiagnostics() {
-        let table = SwitchTable()
+    func aFailedTransitionAndItsBrokenPreparationHaveDistinctCellDiagnostics() async {
+        let table = SwitchTable(press: { _ in })
         let captured = VerificationIssues()
         let invocationLine = #line + 2
-        withKnownIssue {
-            #verifyTransitions(table, initial: { false }, perform: { _, _ in })
+        await withKnownIssue {
+            await #verifyTransitions(table)
         } matching: { captured.record($0) }
 
         let failures = captured.issues
@@ -56,33 +56,22 @@ struct VerificationMacroTests {
         await #verifyRules(AsyncQuantityTable(record: { inputs.append($0) }))
         #expect(inputs == [1, 2])
 
-        var subjectsMade = 0
-        await #verifyTransitions(.powerSwitch, initial: {
+        var presses = 0
+        let table = SwitchTable { position in
             await Task.yield()
-            subjectsMade += 1
-            return false
-        }, perform: { subject, _ in
-            subject = true
-        })
-        #expect(subjectsMade == 2)
+            MainActor.preconditionIsolated()
+            presses += 1
+            position = true
+        }
+        await #verifyTransitions(table)
+        #expect(presses == 3)
     }
 
-    @Test @MainActor
-    func aTableCanVerifySynchronousAndAsynchronousHandlersInTheSameTest() async {
-        let table = SwitchTable()
-        var sources: [SwitchPosition] = []
-        #verifyTransitions(table, initial: { false }) { position, _ in
-            position = true
-        } expect: { _, source, _ in
-            sources.append(source)
-            return true
-        }
-        #expect(sources == [.off, .on])
-
-        await #verifyTransitions(table, initial: { false }) { position, _ in
-            await Task.yield()
-            position = true
-        }
+    @Test
+    func aStaticTransitionTableCanBeSelectedAtTheMacroInvocation() async {
+        await #verifyTransitions(
+            .powerSwitch // Shared switch fixture.
+        )
     }
 }
 
@@ -94,6 +83,7 @@ private struct SwitchTable: TransitionTable {
 
     let initialState = SwitchPosition.off
     let fields = TransitionStateFields(SwitchPosition.self, TransitionStateField("isOn", \Bool.self))
+    var press: nonisolated(nonsending) (inout Bool) async -> Void = { $0 = true }
 
     var states: some StateRows {
         TransitionState(.off, false)
@@ -102,6 +92,12 @@ private struct SwitchTable: TransitionTable {
 
     var events: some EventColumns {
         TransitionEvent(.press, from: .off, to: .on)
+    }
+
+    func initial() -> Bool { false }
+
+    nonisolated(nonsending) func perform(_ subject: inout Bool, _ event: SwitchEvent) async {
+        await press(&subject)
     }
 }
 

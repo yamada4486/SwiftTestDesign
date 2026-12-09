@@ -21,14 +21,6 @@ final class VerificationIssues: Sendable {
 }
 
 func verificationFailures(
-    sourceLocation: SourceLocation = #_sourceLocation, _ body: () -> Void
-) -> [String] {
-    let captured = VerificationIssues()
-    withKnownIssue(sourceLocation: sourceLocation, body, matching: captured.record)
-    return captured.issues.flatMap { $0.comments.map(\.rawValue) }
-}
-
-func verificationFailures(
     isolation: isolated (any Actor)? = #isolation,
     sourceLocation: SourceLocation = #_sourceLocation, _ body: () async -> Void
 ) async -> [String] {

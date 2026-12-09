@@ -35,6 +35,15 @@ private struct ToggleTable: TransitionTable {
         TransitionEvent(.reset, from: RuleMatch.any, to: .off)
     }
 
+    func initial() -> Toggle { Toggle() }
+
+    func perform(_ subject: inout Toggle, _ event: Event) {
+        switch event {
+        case .toggle: subject.enabled = true
+        case .reset: subject = Toggle()
+        }
+    }
+
     @TransitionRowBuilder<States.Element>
     var wrongFieldType: some StateRows {
         TransitionState(.off, false, "zero") // expected-error {{cannot convert value of type 'String' to expected argument type 'Int'}}
@@ -66,13 +75,23 @@ private func checkStandaloneStateDefinitionsAreUnavailable() {
     }
 }
 
-private func checkSubjectType(_ table: ToggleTable) {
-    #verifyTransitions(table, initial: { "off" }, perform: { _, _ in }) // expected-error {{cannot convert value of type 'String' to closure result type 'Toggle'}}
+// expected-note@+1 {{add stubs for conformance}}
+private struct MissingEventHandler: TransitionTable { // expected-error {{type 'MissingEventHandler' does not conform to protocol 'TransitionTable'}}
+    typealias EventID = Event
+    typealias Actual = Void
+
+    let initialState = State.off
+    let fields = ToggleTable().fields
+    var states: some StateRows { Array(ToggleTable().states) }
+    var events: some EventColumns { Array(ToggleTable().events) }
+
+    func initial() -> Toggle { Toggle() }
 }
 
-private func checkSourcesCannotBeConstructedDirectly(_ table: ToggleTable) {
+private func checkSourcesCannotBeConstructedDirectly() {
     _ = TransitionState<State, Bool>(.on, true, initial: Toggle(enabled: true)) // expected-error {{extra argument 'initial' in call}}
-    let makeToggle = { (state: State) in Toggle(enabled: state == .on) }
-    // expected-error@+1 {{missing argument for parameter 'initial' in macro expansion}}
-    #verifyTransitions(table, makeSubject: makeToggle, perform: { _, _ in }) // expected-error {{extra argument 'makeSubject' in macro expansion}}
+}
+
+private func checkOperationsBelongToTheTable(_ table: ToggleTable) {
+    #verifyTransitions(table, initial: { Toggle() }, perform: { _, _ in }) // expected-error {{extra arguments at positions #2, #3 in call}}
 }

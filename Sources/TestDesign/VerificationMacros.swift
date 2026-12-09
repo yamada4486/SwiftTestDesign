@@ -20,26 +20,8 @@ public macro verifyRules<Table: RuleTable>(_ table: Table) = #externalMacro(modu
 /// and event at this macro invocation, including failures during preparation.
 /// An invalid table produces one failure before any subject is created. After a
 /// cell fails, verification continues with a fresh subject for the next cell.
-/// Return a fresh subject from `initial`. After the cell reaches its destination,
-/// `expect` checks the result from `perform` against the source state and event.
+/// After the cell reaches its destination, the table's `expect(_:_:_:)` checks
+/// the result from `perform(_:_:)` against the source state and event.
+/// Call `await #verifyTransitions(table)` for synchronous and asynchronous implementations.
 @freestanding(expression)
-public macro verifyTransitions<Table: TransitionTable, Result>(
-    _ table: Table,
-    initial: () throws -> Table.Subject,
-    perform: (_ subject: inout Table.Subject, _ event: Table.EventID) throws -> Result,
-    expect: (_ result: Result, _ source: Table.StateID, _ event: Table.EventID) throws -> Bool = { _, _, _ in true }
-) = #externalMacro(module: "TestDesignMacros", type: "VerifyTransitionsMacro")
-
-/// Checks each state and event pair in order on the calling actor.
-///
-/// Use `await #verifyTransitions(table, initial:perform:expect:)` when the
-/// subject factory, event handler, or result check is asynchronous. Each cell
-/// starts with a fresh subject. The optional `expect` closure receives the
-/// event result, source state, and event after the destination matches.
-@freestanding(expression)
-public macro verifyTransitions<Table: TransitionTable, Result>(
-    _ table: Table,
-    initial: nonisolated(nonsending) () async throws -> Table.Subject,
-    perform: nonisolated(nonsending) (_ subject: inout Table.Subject, _ event: Table.EventID) async throws -> Result,
-    expect: nonisolated(nonsending) (_ result: Result, _ source: Table.StateID, _ event: Table.EventID) async throws -> Bool = { _, _, _ in true }
-) = #externalMacro(module: "TestDesignMacros", type: "VerifyTransitionsMacro")
+public macro verifyTransitions<Table: TransitionTable>(_ table: Table) = #externalMacro(module: "TestDesignMacros", type: "VerifyTransitionsMacro")

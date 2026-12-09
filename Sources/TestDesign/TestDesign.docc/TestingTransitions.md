@@ -79,6 +79,14 @@ private struct SheetTable: TransitionTable {
         TransitionEvent(.requestMedium, from: .viewDetentLarge, to: .viewDetentMedium)
         TransitionEvent(.reset, from: .any, to: .viewDetentMedium)
     }
+
+    func initial() -> Sheet {
+        Sheet()
+    }
+
+    func perform(_ sheet: inout Sheet, _ event: SheetEvent) {
+        sheet.send(event)
+    }
 }
 ```
 
@@ -88,16 +96,12 @@ Use a loop for rules shared by several states, as with search and edit in the vi
 
 ## Verify the transitions
 
-Pass the table, a fresh sheet factory, and its event handler to `#verifyTransitions`.
+Pass the table to `await #verifyTransitions(table)`. Use `await` even when the table methods are synchronous.
 
 ```swift
 @Test
-func sheetHandlesEveryEventInEachPresentationState() {
-    #verifyTransitions(
-        SheetTable(),
-        initial: { Sheet() },
-        perform: { sheet, event in sheet.send(event) }
-    )
+func sheetHandlesEveryEventInEachPresentationState() async {
+    await #verifyTransitions(SheetTable())
 }
 ```
 
@@ -105,16 +109,16 @@ func sheetHandlesEveryEventInEachPresentationState() {
 
 The verifier first validates the declarations and finds a shortest path from `.viewDetentMedium` to each state in the table. If a declared state is unreachable, the macro records one table failure before creating a sheet or sending an event.
 
-At the start of verification, the four cases in `SheetState.allCases` supply the rows and the five cases in `SheetEvent.allCases` supply the columns. Each cell gives the expected destination for that source state and event. The verifier visits every column of a row before moving to the next row, following `allCases` order on both axes. For each of the 20 cells, it evaluates `initial:` and checks that the sheet matches `.viewDetentMedium`. For a class, the factory must return a fresh instance each time.
+At the start of verification, the four cases in `SheetState.allCases` supply the rows and the five cases in `SheetEvent.allCases` supply the columns. Each cell gives the expected destination for that source state and event. The verifier visits every column of a row before moving to the next row, following `allCases` order on both axes. For each of the 20 cells, it calls `initial()` and checks that the sheet matches `.viewDetentMedium`. For a class, return a fresh instance each time.
 
-For the `.viewDetentLarge × .requestMedium` cell, the shortest path sends `.edit` and then `.finishEditing` through `perform:` on the same sheet. The verifier checks for `.editLarge` after the first event and `.viewDetentLarge` after the second. On a mismatch, the macro reports the cell and the step that failed, then begins the next cell with a fresh sheet. Once the sheet reaches the source state, the verifier sends `.requestMedium` and checks for `.viewDetentMedium`.
+For the `.viewDetentLarge × .requestMedium` cell, the shortest path sends `.edit` and then `.finishEditing` through `perform(_:_:)` on the same sheet. The verifier checks for `.editLarge` after the first event and `.viewDetentLarge` after the second. On a mismatch, the macro reports the cell and the step that failed, then begins the next cell with a fresh sheet. Once the sheet reaches the source state, the verifier sends `.requestMedium` and checks for `.viewDetentMedium`.
 
 An omitted cell still sends the event and expects the source state again. For example, the table has no rule for `.requestMedium` while editing. The verifier reaches `.editLarge` by sending `.edit`, then sends `.requestMedium` and checks that the sheet still matches `.editLarge`. A field marked `.any` may change while the object stays in its state.
 
-If the event handler returns a value you want to check, pass an `expect:` closure to `#verifyTransitions`. It receives the return value, source state, and event once the cell reaches its expected destination. Preparation events skip this check. Returning `false` or throwing records a failure at `#verifyTransitions` for that cell. The next cell starts with a fresh subject.
+To check the value returned by `perform`, implement `expect(_:_:_:)` in the table. It receives the return value, source state, and event once the cell reaches its expected destination. Preparation events skip this check. The default implementation accepts any return value. Returning `false` or throwing records a failure at `#verifyTransitions` for that cell. The next cell starts with a fresh subject.
 
 The table checks one path to each source state. If closing search should restore the height selected before search began, model those heights as distinct searching states when they are observable. A Swift Testing test can also open and close search on the same sheet to check that history directly.
 
 ## Reuse a specification
 
-Call ``TransitionTable/validate()`` to check state definitions, rules, and reachability. To exercise the same table with a different implementation, pass it to `#verifyTransitions` again with that implementation's factory and event handler. Use `await #verifyTransitions(...)` if any of `initial:`, `perform:`, or `expect:` is asynchronous. An async helper that constructs a non-`Sendable` subject can use `nonisolated(nonsending)` to run on the verifier's actor.
+Call ``TransitionTable/validate()`` to check state definitions, rules, and reachability. To exercise the same specification with different implementations, supply their dependencies when constructing the table and use them in `initial()` or `perform(_:_:)`. The table methods can be synchronous, asynchronous, or throwing. An async helper that constructs a non-`Sendable` subject can use `nonisolated(nonsending)` to run on the verifier's actor.

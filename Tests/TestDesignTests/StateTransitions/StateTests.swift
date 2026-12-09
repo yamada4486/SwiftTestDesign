@@ -12,12 +12,18 @@ struct StateTests {
     private enum SheetMode: CaseIterable { case viewing, editing }
     private enum Action: CaseIterable { case edit }
 
-    private struct Sheet {
-        var editing: Bool
+    private protocol Editable {
+        init()
+        var editing: Bool { get set }
+    }
+
+    private struct Sheet: Editable {
+        var editing = false
         var selection: Int?
     }
 
-    private struct SheetTable<Fields: TransitionStateFieldContent>: TransitionTable where Fields.StateID == SheetMode {
+    private struct SheetTable<Fields: TransitionStateFieldContent>: TransitionTable
+    where Fields.StateID == SheetMode, Fields.Subject: Editable {
         typealias EventID = Action
 
         let initialState = SheetMode.viewing
@@ -26,6 +32,12 @@ struct StateTests {
 
         var events: some EventColumns {
             TransitionEvent(.edit, from: .viewing, to: .editing)
+        }
+
+        func initial() -> Fields.Subject { Fields.Subject() }
+
+        func perform(_ subject: inout Fields.Subject, _ event: Action) {
+            subject.editing = true
         }
     }
 
@@ -37,14 +49,14 @@ struct StateTests {
 
     @Test
     func sharesStateRowsAcrossSubjectTypes() throws {
-        struct EditingFlag: Equatable {
-            let isEditing: Bool
+        struct EditingFlag: Editable, Equatable {
+            var editing = false
         }
         let rows = [
-            TransitionState(SheetMode.viewing, EditingFlag(isEditing: false)),
-            TransitionState(.editing, matching: .value(EditingFlag(isEditing: true))),
+            TransitionState(SheetMode.viewing, EditingFlag(editing: false)),
+            TransitionState(.editing, matching: .value(EditingFlag(editing: true))),
         ]
-        let sheetField = TransitionStateField("Editing") { (sheet: Sheet) in EditingFlag(isEditing: sheet.editing) }
+        let sheetField = TransitionStateField("Editing") { (sheet: Sheet) in EditingFlag(editing: sheet.editing) }
         let flagField = TransitionStateField("Editing", \EditingFlag.self)
 
         try SheetTable(fields: TransitionStateFields(SheetMode.self, sheetField), states: rows).validate()

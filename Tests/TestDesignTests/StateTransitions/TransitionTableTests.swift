@@ -24,6 +24,8 @@ struct TransitionTableTests {
         var initialState = Power.on
         var rules: [TransitionEvent<EventID, Power>] = []
         let fields = TransitionStateFields(Power.self, TransitionStateField("Power", \Bool.self))
+        var turnOffEvent: EventID?
+        var record: (Power, EventID) -> Void = { _, _ in }
 
         var states: some StateRows {
             TransitionState(.off, false)
@@ -31,23 +33,33 @@ struct TransitionTableTests {
         }
 
         var events: some EventColumns { rules }
+
+        func initial() -> Bool { initialState == .on }
+
+        func perform(_ enabled: inout Bool, _ event: EventID) {
+            if event == turnOffEvent { enabled = false }
+        }
+
+        func expect(_ result: Void, _ source: Power, _ event: EventID) -> Bool {
+            record(source, event)
+            return true
+        }
     }
 
     @Test
-    func expandsAWildcardAndExecutesOmittedCellsInDomainOrder() {
-        let table = PowerTable<Signal>(rules: [TransitionEvent(.turnOff, from: .any, to: .off)])
+    func expandsAWildcardAndExecutesOmittedCellsInDomainOrder() async {
         var cells: [String] = []
-        #verifyTransitions(table, initial: { true }, perform: { enabled, signal in
-            if signal == .turnOff { enabled = false }
-        }, expect: { _, source, signal in
-            cells.append("\(source):\(signal)")
-            return true
-        })
+        let table = PowerTable<Signal>(
+            rules: [TransitionEvent(.turnOff, from: .any, to: .off)],
+            turnOffEvent: .turnOff,
+            record: { cells.append("\($0):\($1)") }
+        )
+        await #verifyTransitions(table)
         #expect(cells == ["off:turnOff", "off:inspect", "on:turnOff", "on:inspect"])
     }
 
     @Test
-    func distinguishesAStateNamedAnyFromAWildcardSource() {
+    func distinguishesAStateNamedAnyFromAWildcardSource() async {
         enum Phase: CaseIterable { case any, ready, finished }
         enum Input: CaseIterable { case prepare, reset }
 
@@ -65,15 +77,19 @@ struct TransitionTableTests {
                 TransitionEvent(.prepare, from: Phase.any, to: .ready)
                 TransitionEvent(.reset, from: RuleMatch.any, to: .any)
             }
+
+            func initial() -> Phase { .finished }
+
+            func perform(_ state: inout Phase, _ event: Input) {
+                switch event {
+                case .prepare where state == .any: state = .ready
+                case .reset: state = .any
+                default: break
+                }
+            }
         }
 
-        #verifyTransitions(Table(), initial: { .finished }, perform: { state, event in
-            switch event {
-            case .prepare where state == .any: state = .ready
-            case .reset: state = .any
-            default: break
-            }
-        })
+        await #verifyTransitions(Table())
     }
 
     @Test
@@ -88,9 +104,9 @@ struct TransitionTableTests {
     }
 
     @Test
-    func anEmptyRuleBlockExercisesEveryPairAsASelfTransition() {
+    func anEmptyRuleBlockExercisesEveryPairAsASelfTransition() async {
         enum Idle: CaseIterable { case idle }
-        struct IdleTable: TransitionTable {
+        final class IdleTable: TransitionTable {
             typealias EventID = Signal
 
             let initialState = Idle.idle
@@ -98,15 +114,19 @@ struct TransitionTableTests {
 
             var states: some StateRows { TransitionState(.idle, .idle) }
             var events: some EventColumns {}
+
+            var sent: [Signal] = []
+
+            func initial() -> Idle { .idle }
+
+            func perform(_ subject: inout Idle, _ event: Signal) {
+                sent.append(event)
+            }
         }
 
-        var events: [Signal] = []
-        #verifyTransitions(
-            IdleTable(),
-            initial: { .idle },
-            perform: { _, event in events.append(event) }
-        )
-        #expect(events == [.turnOff, .inspect])
+        let table = IdleTable()
+        await #verifyTransitions(table)
+        #expect(table.sent == [.turnOff, .inspect])
     }
 
     private enum SwitchPosition: CaseIterable {
@@ -117,12 +137,14 @@ struct TransitionTableTests {
     }
 
     @Test
-    func capturesTheStateAndEventOrderOnceBeforeRunningTheCells() {
+    func capturesTheStateAndEventOrderOnceBeforeRunningTheCells() async {
         struct SwitchTable: TransitionTable {
             typealias EventID = SwitchPosition
 
             let initialState = SwitchPosition.off
             let fields = TransitionStateFields(SwitchPosition.self, TransitionStateField("Position", \SwitchPosition.self))
+            let restoreOrder: () -> Void
+            let record: (SwitchPosition, SwitchPosition) -> Void
 
             var states: some StateRows {
                 TransitionState(.off, .off)
@@ -133,26 +155,35 @@ struct TransitionTableTests {
                 TransitionEvent(.on, from: .any, to: .on)
                 TransitionEvent(.off, from: .any, to: .off)
             }
+
+            func initial() -> SwitchPosition {
+                restoreOrder()
+                return .off
+            }
+
+            func perform(_ position: inout SwitchPosition, _ event: SwitchPosition) {
+                position = event
+            }
+
+            func expect(_ result: Void, _ source: SwitchPosition, _ event: SwitchPosition) -> Bool {
+                record(source, event)
+                return true
+            }
         }
 
-        let table = SwitchTable()
         let order = Mutex((reversed: true, reads: 0))
         var pairs: [[SwitchPosition]] = []
-        SwitchPosition.$reverseOrder.withValue({
+        let table = SwitchTable(
+            restoreOrder: { order.withLock { $0.reversed = false } },
+            record: { pairs.append([$0, $1]) }
+        )
+        await SwitchPosition.$reverseOrder.withValue({
             order.withLock {
                 $0.reads += 1
                 return $0.reversed
             }
         }) {
-            #verifyTransitions(table, initial: {
-                order.withLock { $0.reversed = false }
-                return .off
-            }, perform: { position, event in
-                position = event
-            }, expect: { _, source, event in
-                pairs.append([source, event])
-                return true
-            })
+            await #verifyTransitions(table)
         }
 
         #expect(order.withLock { $0.reads } == 2)

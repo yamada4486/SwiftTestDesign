@@ -37,27 +37,18 @@ private struct SheetTable: TransitionTable {
         TransitionEvent(.requestMedium, from: .viewDetentLarge, to: .viewDetentMedium)
         TransitionEvent(.reset, from: .any, to: .viewDetentMedium)
     }
+
+    func initial() -> Sheet { Sheet() }
+
+    func perform(_ sheet: inout Sheet, _ event: SheetEvent) {
+        sheet.send(event)
+    }
 }
 
 struct SheetTransitionTests {
     @Test
-    func sheetHandlesEveryEventInEachPresentationState() throws {
-        var events: [SheetEvent] = []
-        var paths: [SheetState: [SheetEvent: [SheetEvent]]] = [:]
-        #verifyTransitions(SheetTable(), initial: { Sheet() }, perform: { sheet, event in
-            events.append(event)
-            sheet.send(event)
-        }, expect: { _, source, event in
-            paths[source, default: [:]][event] = events
-            events.removeAll()
-            return true
-        })
-
-        for state in SheetState.allCases {
-            let verified = try #require(paths[state])
-            #expect(Set(verified.keys) == Set(SheetEvent.allCases))
-        }
-        #expect(paths[.editLarge]?[.requestMedium] == [.edit, .requestMedium])
+    func sheetHandlesEveryEventInEachPresentationState() async {
+        await #verifyTransitions(SheetTable())
     }
 }
 

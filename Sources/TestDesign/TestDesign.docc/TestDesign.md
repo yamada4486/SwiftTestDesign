@@ -10,7 +10,7 @@ The verifier generates one test case for each feasible combination of representa
 
 Use a type conforming to ``TransitionTable`` when an object's response to an event depends on its current state. Declare the observed fields, choose the initial state, and write `var states: some StateRows` and `var events: some EventColumns` to describe the states and transitions. For every state and event pair, the verifier follows a path from the initial state on a fresh subject, then sends the event and checks the resulting state. An omitted transition expects the subject to stay in its source state.
 
-Define `columns`, `rows`, and `perform` in a type conforming to ``RuleTable``. Call `await #verifyRules(table)` for both synchronous and asynchronous operations. For a ``TransitionTable``, pass the table, a subject factory, and an event handler to `#verifyTransitions`. Both macros record one Swift Testing expectation per case at the macro call site.
+Define `columns`, `rows`, and `perform` in a type conforming to ``RuleTable``, then call `await #verifyRules(table)`. In a ``TransitionTable``, implement `initial()` to create a fresh subject and `perform(_:_:)` to send an event, then call `await #verifyTransitions(table)`. Both macros accept synchronous and asynchronous table methods and record one Swift Testing expectation per case at the macro call site.
 
 ## Topics
 

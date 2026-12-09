@@ -63,8 +63,8 @@ extension TransitionTableDomain {
 /// and a ``TransitionEvent`` for each explicit transition in `events`. Each validation
 /// or verification reads these declarations once and captures both domains in `allCases` order.
 /// An omitted state and event pair sends the event and expects the source state again.
-/// Pass the table, a fresh subject factory, and the event handler to
-/// `#verifyTransitions(table, initial:perform:)`.
+/// Implement `initial()` to create a fresh subject and `perform(_:_:)` to send an event.
+/// Call `await #verifyTransitions(table)` to verify every cell in order.
 public protocol TransitionTable: TransitionTableDomain {
     /// The state rows inferred from the state declaration.
     associatedtype States: StateRows
@@ -72,14 +72,29 @@ public protocol TransitionTable: TransitionTableDomain {
     /// The event rules inferred from the event declaration.
     associatedtype Events: EventColumns
 
+    /// The value returned by the event handler.
+    associatedtype Actual
+
     /// The expected observations for each state identifier.
     @TransitionRowBuilder<Fields.StateRow> var states: States { get }
 
     /// The rules that specify the expected destination for a source state and event.
     @TransitionRowBuilder<TransitionEvent<EventID, StateID>> var events: Events { get }
+
+    /// Creates a fresh subject in `initialState` for one cell.
+    nonisolated(nonsending) func initial() async throws -> Subject
+
+    /// Sends an event to the subject during preparation or when exercising the cell.
+    nonisolated(nonsending) func perform(_ subject: inout Subject, _ event: EventID) async throws -> Actual
+
+    /// Checks the cell's event result after its destination matches. The default accepts any result.
+    nonisolated(nonsending) func expect(_ actual: Actual, _ source: StateID, _ event: EventID) async throws -> Bool
 }
 
 extension TransitionTable {
+    /// Accepts the event result when the table only verifies destination states.
+    public func expect(_ actual: Actual, _ source: StateID, _ event: EventID) -> Bool { true }
+
     /// Checks state definitions, event rules, and reachability from the initial state.
     public func validate() throws {
         _ = try TransitionMatrix(self).verificationPlan()
