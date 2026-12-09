@@ -231,11 +231,11 @@ private struct SheetTable: TransitionTable {
     typealias EventID = SheetEvent
 
     let initialState = SheetState.viewDetentMedium
-    let fields = TransitionFields(
+    let fields = TransitionStateFields(
         SheetState.self,
-        TransitionField("isSearching", \Sheet.isSearching),
-        TransitionField("selectedDetent", \Sheet.selectedDetent),
-        TransitionField("detents", \Sheet.detents)
+        TransitionStateField("isSearching", \Sheet.isSearching),
+        TransitionStateField("selectedDetent", \Sheet.selectedDetent),
+        TransitionStateField("detents", \Sheet.detents)
     )
 
     var states: some StateRows {

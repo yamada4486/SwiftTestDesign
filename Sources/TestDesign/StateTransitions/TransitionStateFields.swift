@@ -1,10 +1,10 @@
 //
-//  TransitionFields.swift
+//  TransitionStateFields.swift
 //  SwiftTestDesign
 //
 
 /// A named observation of a test subject, shared by every state in a transition table.
-public struct TransitionField<Subject, Value: Equatable> {
+public struct TransitionStateField<Subject, Value: Equatable> {
     let name: String
     let read: (Subject) -> Value
 
@@ -20,8 +20,8 @@ public struct TransitionField<Subject, Value: Equatable> {
     }
 }
 
-/// The observations that determine the subject and state row types of a transition table.
-public protocol TransitionFieldContent {
+/// The state field declarations that determine a transition table's subject and state row types.
+public protocol TransitionStateFieldContent {
     /// The identifiers of the observable states, in verification order.
     associatedtype StateID: CaseIterable & Hashable
 
@@ -32,19 +32,19 @@ public protocol TransitionFieldContent {
     associatedtype StateRow
 
     /// Binds the table's state rows to the observations used during verification.
-    func observing(_ rows: [StateRow]) -> TransitionObservations<StateID, Subject>
+    func observing(_ rows: [StateRow]) -> TransitionStateObservations<StateID, Subject>
 }
 
 /// The ordered fields shared by the state rows of a transition table.
-public struct TransitionFields<StateID: CaseIterable & Hashable, Subject, First: Equatable, each Rest: Equatable>: TransitionFieldContent {
-    private let first: TransitionField<Subject, First>
-    private let rest: (repeat TransitionField<Subject, each Rest>)
+public struct TransitionStateFields<StateID: CaseIterable & Hashable, Subject, First: Equatable, each Rest: Equatable>: TransitionStateFieldContent {
+    private let first: TransitionStateField<Subject, First>
+    private let rest: (repeat TransitionStateField<Subject, each Rest>)
 
     /// Declares at least one field and fixes the expected value type at each row position.
     public init(
         _ stateType: StateID.Type,
-        _ first: TransitionField<Subject, First>,
-        _ rest: repeat TransitionField<Subject, each Rest>
+        _ first: TransitionStateField<Subject, First>,
+        _ rest: repeat TransitionStateField<Subject, each Rest>
     ) {
         self.first = first
         self.rest = (repeat each rest)
@@ -53,7 +53,7 @@ public struct TransitionFields<StateID: CaseIterable & Hashable, Subject, First:
     /// Associates each state's expected values with the corresponding observations.
     public func observing(
         _ rows: [TransitionState<StateID, First, repeat each Rest>]
-    ) -> TransitionObservations<StateID, Subject> {
+    ) -> TransitionStateObservations<StateID, Subject> {
         let cases = Array(StateID.allCases)
         var observations: [StateID: (Subject) -> [String]] = [:]
         for row in rows {
@@ -61,7 +61,7 @@ public struct TransitionFields<StateID: CaseIterable & Hashable, Subject, First:
                 row.differences(in: subject, fields: first, repeat each rest)
             }
         }
-        return TransitionObservations(stateValues: cases, differencesByID: observations) {
+        return TransitionStateObservations(stateValues: cases, differencesByID: observations) {
             try validate(cases: cases, states: rows, fields: first, repeat each rest)
         }
     }
@@ -69,7 +69,7 @@ public struct TransitionFields<StateID: CaseIterable & Hashable, Subject, First:
     private func validate<each Value>(
         cases: [StateID],
         states: [TransitionState<StateID, repeat each Value>],
-        fields: repeat TransitionField<Subject, each Value>
+        fields: repeat TransitionStateField<Subject, each Value>
     ) throws {
         var names = Set<String>()
         for field in repeat each fields {
@@ -105,9 +105,9 @@ public struct TransitionFields<StateID: CaseIterable & Hashable, Subject, First:
     }
 }
 
-/// The checks produced by binding a transition table's state rows to its fields.
+/// The checks produced by binding a transition table's state rows to its declared state fields.
 /// The table uses them during validation and verification.
-public struct TransitionObservations<StateID: Hashable, Subject> {
+public struct TransitionStateObservations<StateID: Hashable, Subject> {
     let stateValues: [StateID]
     fileprivate let differencesByID: [StateID: (Subject) -> [String]]
     let validate: () throws -> Void

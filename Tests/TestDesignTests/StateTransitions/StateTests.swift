@@ -17,7 +17,7 @@ struct StateTests {
         var selection: Int?
     }
 
-    private struct SheetTable<Fields: TransitionFieldContent>: TransitionTable where Fields.StateID == SheetMode {
+    private struct SheetTable<Fields: TransitionStateFieldContent>: TransitionTable where Fields.StateID == SheetMode {
         typealias EventID = Action
 
         let initialState = SheetMode.viewing
@@ -29,10 +29,10 @@ struct StateTests {
         }
     }
 
-    private let sheetFields = TransitionFields(
+    private let sheetFields = TransitionStateFields(
         SheetMode.self,
-        TransitionField("Editing", \Sheet.editing),
-        TransitionField("Selection", \Sheet.selection)
+        TransitionStateField("Editing", \Sheet.editing),
+        TransitionStateField("Selection", \Sheet.selection)
     )
 
     @Test
@@ -44,11 +44,11 @@ struct StateTests {
             TransitionState(SheetMode.viewing, EditingFlag(isEditing: false)),
             TransitionState(.editing, matching: .value(EditingFlag(isEditing: true))),
         ]
-        let sheetField = TransitionField("Editing") { (sheet: Sheet) in EditingFlag(isEditing: sheet.editing) }
-        let flagField = TransitionField("Editing", \EditingFlag.self)
+        let sheetField = TransitionStateField("Editing") { (sheet: Sheet) in EditingFlag(isEditing: sheet.editing) }
+        let flagField = TransitionStateField("Editing", \EditingFlag.self)
 
-        try SheetTable(fields: TransitionFields(SheetMode.self, sheetField), states: rows).validate()
-        try SheetTable(fields: TransitionFields(SheetMode.self, flagField), states: rows).validate()
+        try SheetTable(fields: TransitionStateFields(SheetMode.self, sheetField), states: rows).validate()
+        try SheetTable(fields: TransitionStateFields(SheetMode.self, flagField), states: rows).validate()
     }
 
     @Test
@@ -75,7 +75,7 @@ struct StateTests {
 
     @Test
     func rejectsDistinctStatesWithTheSameExactValues() {
-        let fields = TransitionFields(SheetMode.self, TransitionField("Selection", \Sheet.selection))
+        let fields = TransitionStateFields(SheetMode.self, TransitionStateField("Selection", \Sheet.selection))
         let table = SheetTable(fields: fields, states: [
             TransitionState(.viewing, nil),
             TransitionState(.editing, nil),
@@ -88,7 +88,7 @@ struct StateTests {
 
     @Test
     func reportsAnOmittedOrRepeatedEnumCase() {
-        let fields = TransitionFields(SheetMode.self, TransitionField("Editing", \Sheet.editing))
+        let fields = TransitionStateFields(SheetMode.self, TransitionStateField("Editing", \Sheet.editing))
         let missing = SheetTable(fields: fields, states: [TransitionState(.viewing, false)])
         let repeated = SheetTable(fields: fields, states: [
             TransitionState(.viewing, false),

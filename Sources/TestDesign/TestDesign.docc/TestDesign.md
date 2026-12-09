@@ -29,7 +29,7 @@ Define `columns`, `rows`, and `perform` in a type conforming to ``RuleTable``. C
 ### State transition tables
 
 - ``TransitionTable``
-- ``TransitionFields``
-- ``TransitionField``
+- ``TransitionStateFields``
+- ``TransitionStateField``
 - ``TransitionState``
 - ``TransitionEvent``

@@ -31,7 +31,7 @@ public struct TransitionEvent<EventID, StateID: Equatable> {
 /// The state observations and event domain of a transition table.
 public protocol TransitionTableDomain {
     /// The observable fields that supply the subject, state identifier, and state row types.
-    associatedtype Fields: TransitionFieldContent
+    associatedtype Fields: TransitionStateFieldContent
 
     /// The events that define the table's columns, in `allCases` order.
     associatedtype EventID: CaseIterable & Hashable

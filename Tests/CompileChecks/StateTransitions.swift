@@ -18,10 +18,10 @@ private struct ToggleTable: TransitionTable {
     typealias EventID = Event
 
     let initialState = State.off
-    let fields = TransitionFields(
+    let fields = TransitionStateFields(
         State.self,
-        TransitionField("Enabled", \Toggle.enabled),
-        TransitionField("Count", \Toggle.count)
+        TransitionStateField("Enabled", \Toggle.enabled),
+        TransitionStateField("Count", \Toggle.count)
     )
 
     var states: some StateRows {
@@ -57,11 +57,11 @@ private struct ToggleTable: TransitionTable {
 }
 
 private func checkFieldsAreRequired() {
-    _ = TransitionFields<State, Toggle, Bool>(State.self) // expected-error {{missing argument for parameter #2 in call}}
+    _ = TransitionStateFields<State, Toggle, Bool>(State.self) // expected-error {{missing argument for parameter #2 in call}}
 }
 
 private func checkStandaloneStateDefinitionsAreUnavailable() {
-    _ = TransitionStates(State.self, observing: TransitionField("Enabled", \Toggle.enabled)) { // expected-error {{cannot find 'TransitionStates' in scope}}
+    _ = TransitionStates(State.self, observing: TransitionStateField("Enabled", \Toggle.enabled)) { // expected-error {{cannot find 'TransitionStates' in scope}}
         TransitionState(State.off, false)
     }
 }

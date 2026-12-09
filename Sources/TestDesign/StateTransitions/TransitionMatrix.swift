@@ -9,7 +9,7 @@ struct TransitionMatrix<Table: TransitionTable> {
     typealias EventID = Table.EventID
     typealias Row = (source: StateID, event: EventID, destination: StateID)
 
-    let states: TransitionObservations<StateID, Subject>
+    let states: TransitionStateObservations<StateID, Subject>
     let initialState: StateID
     private let events: [EventID]
     private let rules: [TransitionEvent<EventID, StateID>]

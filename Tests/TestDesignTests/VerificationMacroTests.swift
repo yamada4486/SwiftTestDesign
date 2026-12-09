@@ -93,7 +93,7 @@ private struct SwitchTable: TransitionTable {
     typealias EventID = SwitchEvent
 
     let initialState = SwitchPosition.off
-    let fields = TransitionFields(SwitchPosition.self, TransitionField("isOn", \Bool.self))
+    let fields = TransitionStateFields(SwitchPosition.self, TransitionStateField("isOn", \Bool.self))
 
     var states: some StateRows {
         TransitionState(.off, false)

@@ -30,7 +30,7 @@ public struct TransitionState<StateID, each Value: Equatable> {
         return true
     }
 
-    func validate<Subject>(fields: repeat TransitionField<Subject, each Value>) throws {
+    func validate<Subject>(fields: repeat TransitionStateField<Subject, each Value>) throws {
         for (field, match) in repeat (each fields, each matches) {
             if case let .value(value) = match, value != value {
                 throw TestDesignError("State '\(id)' expects a value for field '\(field.name)' that does not compare equal to itself.")
@@ -38,7 +38,7 @@ public struct TransitionState<StateID, each Value: Equatable> {
         }
     }
 
-    func differences<Subject>(in subject: Subject, fields: repeat TransitionField<Subject, each Value>) -> [String] {
+    func differences<Subject>(in subject: Subject, fields: repeat TransitionStateField<Subject, each Value>) -> [String] {
         var differences: [String] = []
         for (field, match) in repeat (each fields, each matches) {
             if case let .value(expected) = match {

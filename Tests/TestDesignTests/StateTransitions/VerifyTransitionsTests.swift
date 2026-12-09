@@ -21,8 +21,8 @@ struct VerifyTransitionsTests {
         typealias EventID = Input
 
         var initialState = Mode.viewing
-        let fields = TransitionFields(
-            Mode.self, TransitionField("Editing", \Sheet.isEditing), TransitionField("Requests", \Sheet.requests)
+        let fields = TransitionStateFields(
+            Mode.self, TransitionStateField("Editing", \Sheet.isEditing), TransitionStateField("Requests", \Sheet.requests)
         )
         var additionalEvents: [TransitionEvent<Input, Mode>] = []
 
@@ -131,7 +131,7 @@ struct VerifyTransitionsTests {
         typealias EventID = JobEvent
 
         let initialState = Stage.queued
-        let fields = TransitionFields(Stage.self, TransitionField("Stage", \Job.stage))
+        let fields = TransitionStateFields(Stage.self, TransitionStateField("Stage", \Job.stage))
 
         var states: some StateRows {
             for stage in Stage.allCases { TransitionState(stage, stage) }
@@ -304,7 +304,7 @@ struct VerifyTransitionsTests {
             typealias EventID = Input
 
             let initialState = Mode.viewing
-            let fields = TransitionFields(Mode.self, TransitionField("Editing", \Session.editing))
+            let fields = TransitionStateFields(Mode.self, TransitionStateField("Editing", \Session.editing))
 
             var states: some StateRows {
                 TransitionState(.viewing, false)

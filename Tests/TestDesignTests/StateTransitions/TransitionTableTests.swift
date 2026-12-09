@@ -23,7 +23,7 @@ struct TransitionTableTests {
     private struct PowerTable<EventID: CaseIterable & Hashable>: TransitionTable {
         var initialState = Power.on
         var rules: [TransitionEvent<EventID, Power>] = []
-        let fields = TransitionFields(Power.self, TransitionField("Power", \Bool.self))
+        let fields = TransitionStateFields(Power.self, TransitionStateField("Power", \Bool.self))
 
         var states: some StateRows {
             TransitionState(.off, false)
@@ -55,7 +55,7 @@ struct TransitionTableTests {
             typealias EventID = Input
 
             let initialState = Phase.finished
-            let fields = TransitionFields(Phase.self, TransitionField("State", \Phase.self))
+            let fields = TransitionStateFields(Phase.self, TransitionStateField("State", \Phase.self))
 
             var states: some StateRows {
                 for id in Phase.allCases { TransitionState(id, id) }
@@ -94,7 +94,7 @@ struct TransitionTableTests {
             typealias EventID = Signal
 
             let initialState = Idle.idle
-            let fields = TransitionFields(Idle.self, TransitionField("State", \Idle.self))
+            let fields = TransitionStateFields(Idle.self, TransitionStateField("State", \Idle.self))
 
             var states: some StateRows { TransitionState(.idle, .idle) }
             var events: some EventColumns {}
@@ -122,7 +122,7 @@ struct TransitionTableTests {
             typealias EventID = SwitchPosition
 
             let initialState = SwitchPosition.off
-            let fields = TransitionFields(SwitchPosition.self, TransitionField("Position", \SwitchPosition.self))
+            let fields = TransitionStateFields(SwitchPosition.self, TransitionStateField("Position", \SwitchPosition.self))
 
             var states: some StateRows {
                 TransitionState(.off, .off)
