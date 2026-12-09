@@ -3,6 +3,23 @@
 //  SwiftTestDesign
 //
 
+/// A named observation of a test subject, shared by every state in a transition table.
+public struct TransitionField<Subject, Value: Equatable> {
+    let name: String
+    let read: (Subject) -> Value
+
+    /// Reads a property at the given key path.
+    public init(_ name: String, _ keyPath: KeyPath<Subject, Value>) {
+        self.init(name, { $0[keyPath: keyPath] })
+    }
+
+    /// Reads an observed property or projection. The observation should be side-effect free.
+    public init(_ name: String, _ read: @escaping (Subject) -> Value) {
+        self.name = name
+        self.read = read
+    }
+}
+
 /// The observations that determine the subject and state row types of a transition table.
 public protocol TransitionFieldContent {
     /// The identifiers of the observable states, in verification order.
@@ -15,7 +32,7 @@ public protocol TransitionFieldContent {
     associatedtype StateRow
 
     /// Binds the table's state rows to the observations used during verification.
-    func observing(_ rows: [StateRow]) -> TransitionStates<StateID, Subject>
+    func observing(_ rows: [StateRow]) -> TransitionObservations<StateID, Subject>
 }
 
 /// The ordered fields shared by the state rows of a transition table.
@@ -34,7 +51,74 @@ public struct TransitionFields<StateID: CaseIterable & Hashable, Subject, First:
     }
 
     /// Associates each state's expected values with the corresponding observations.
-    public func observing(_ rows: [TransitionState<StateID, First, repeat each Rest>]) -> TransitionStates<StateID, Subject> {
-        TransitionStates(StateID.self, observing: first, repeat each rest) { rows }
+    public func observing(
+        _ rows: [TransitionState<StateID, First, repeat each Rest>]
+    ) -> TransitionObservations<StateID, Subject> {
+        let cases = Array(StateID.allCases)
+        var observations: [StateID: (Subject) -> [String]] = [:]
+        for row in rows {
+            observations[row.id] = { subject in
+                row.differences(in: subject, fields: first, repeat each rest)
+            }
+        }
+        return TransitionObservations(stateValues: cases, differencesByID: observations) {
+            try validate(cases: cases, states: rows, fields: first, repeat each rest)
+        }
+    }
+
+    private func validate<each Value>(
+        cases: [StateID],
+        states: [TransitionState<StateID, repeat each Value>],
+        fields: repeat TransitionField<Subject, each Value>
+    ) throws {
+        var names = Set<String>()
+        for field in repeat each fields {
+            guard field.name.contains(where: { !$0.isWhitespace }) else {
+                throw TestDesignError("An observed field must have a name.")
+            }
+            guard names.insert(field.name).inserted else {
+                throw TestDesignError("Observed field '\(field.name)' is declared more than once.")
+            }
+        }
+
+        guard !cases.isEmpty else { throw TestDesignError("At least one state is required.") }
+        let domain = Set(cases)
+        guard domain.count == cases.count else { throw TestDesignError("The state domain contains duplicate values.") }
+        var defined = Set<StateID>()
+        for state in states {
+            guard domain.contains(state.id) else {
+                throw TestDesignError("State '\(state.id)' is outside the state domain.")
+            }
+            guard defined.insert(state.id).inserted else {
+                throw TestDesignError("State '\(state.id)' is defined more than once.")
+            }
+            try state.validate(fields: repeat each fields)
+        }
+        for state in cases where !defined.contains(state) {
+            throw TestDesignError("Missing definition for state '\(state)'.")
+        }
+        for (index, state) in states.enumerated() {
+            for other in states.dropFirst(index + 1) where state.overlaps(other) {
+                throw TestDesignError("States '\(state.id)' and '\(other.id)' overlap on the observed fields.")
+            }
+        }
+    }
+}
+
+/// The checks produced by binding a transition table's state rows to its fields.
+/// The table uses them during validation and verification.
+public struct TransitionObservations<StateID: Hashable, Subject> {
+    let stateValues: [StateID]
+    fileprivate let differencesByID: [StateID: (Subject) -> [String]]
+    let validate: () throws -> Void
+
+    func check(_ subject: Subject, matches state: StateID, context: @autoclosure () -> String) throws {
+        guard let differences = differencesByID[state] else {
+            throw TestDesignError("Missing definition for state '\(state)'.")
+        }
+        let failures = differences(subject)
+        if !failures.isEmpty {
+            throw TestDesignError("\(context()): expected state '\(state)'. \(failures.joined(separator: "; ")).")
+        }
     }
 }

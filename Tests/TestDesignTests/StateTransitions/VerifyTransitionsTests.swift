@@ -31,7 +31,7 @@ struct VerifyTransitionsTests {
             TransitionState(.editing, matching: .value(true), .any)
         }
 
-        var events: some EventRows {
+        var events: some EventColumns {
             TransitionEvent(.edit, from: .viewing, to: .editing)
             additionalEvents
         }
@@ -137,7 +137,7 @@ struct VerifyTransitionsTests {
             for stage in Stage.allCases { TransitionState(stage, stage) }
         }
 
-        var events: some EventRows {
+        var events: some EventColumns {
             TransitionEvent(.advance, from: .queued, to: .running)
             TransitionEvent(.advance, from: .running, to: .finished)
         }
@@ -311,7 +311,7 @@ struct VerifyTransitionsTests {
                 TransitionState(.editing, true)
             }
 
-            var events: some EventRows {
+            var events: some EventColumns {
                 TransitionEvent(.edit, from: .viewing, to: .editing)
             }
         }

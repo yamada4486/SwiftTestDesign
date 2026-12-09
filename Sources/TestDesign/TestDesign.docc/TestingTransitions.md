@@ -70,7 +70,7 @@ private struct SheetTable: TransitionTable {
         TransitionState(.editLarge, false, .large, [.large])
     }
 
-    var events: some EventRows {
+    var events: some EventColumns {
         for source in [SheetState.viewDetentMedium, .viewDetentLarge] {
             TransitionEvent(.search, from: source, to: .searching)
             TransitionEvent(.edit, from: source, to: .editLarge)
@@ -84,7 +84,7 @@ private struct SheetTable: TransitionTable {
 
 Each case in `SheetState.allCases` needs one state row. Swift checks the number and types of values against the fields. In the searching state, `matching:` takes a ``RuleMatch`` for each field. `.any` accepts either selected height, and `.value` constrains the other fields. If either viewing state used `.any` for its selected height, an observation could match both viewing states and validation would report their names.
 
-Use a loop for rules shared by several states, as with search and edit in the viewing states. Use `from: .any` to apply reset from every state. Two rows for the same state and event are ambiguous, even when their destinations agree.
+Use a loop for rules shared by several states, as with search and edit in the viewing states. Use `from: .any` to apply reset from every state. Two rules that cover the same cell are ambiguous, even when their destinations agree.
 
 ## Verify the transitions
 
@@ -105,7 +105,7 @@ func sheetHandlesEveryEventInEachPresentationState() {
 
 The verifier first validates the declarations and finds a shortest path from `.viewDetentMedium` to each state in the table. If a declared state is unreachable, the macro records one table failure before creating a sheet or sending an event.
 
-At the start of verification, the verifier reads `SheetState.allCases` and `SheetEvent.allCases`. It runs the 20 cells in state order, visiting the events in `allCases` order within each state. For each cell, the verifier evaluates `initial:` and checks that the sheet matches `.viewDetentMedium`. For a class, the factory must return a fresh instance each time.
+At the start of verification, the four cases in `SheetState.allCases` supply the rows and the five cases in `SheetEvent.allCases` supply the columns. Each cell gives the expected destination for that source state and event. The verifier visits every column of a row before moving to the next row, following `allCases` order on both axes. For each of the 20 cells, it evaluates `initial:` and checks that the sheet matches `.viewDetentMedium`. For a class, the factory must return a fresh instance each time.
 
 For the `.viewDetentLarge × .requestMedium` cell, the shortest path sends `.edit` and then `.finishEditing` through `perform:` on the same sheet. The verifier checks for `.editLarge` after the first event and `.viewDetentLarge` after the second. On a mismatch, the macro reports the cell and the step that failed, then begins the next cell with a fresh sheet. Once the sheet reaches the source state, the verifier sends `.requestMedium` and checks for `.viewDetentMedium`.
 

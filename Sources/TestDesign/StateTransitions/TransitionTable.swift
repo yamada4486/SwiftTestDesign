@@ -5,7 +5,7 @@
 //  Created by yamada4486 on 2026/12/05.
 //
 
-/// An edge in a transition table, labeled with the event that triggers it.
+/// The expected destination for one or more source states in an event column.
 public struct TransitionEvent<EventID, StateID: Equatable> {
     let source: RuleMatch<StateID>
     let event: EventID
@@ -28,12 +28,12 @@ public struct TransitionEvent<EventID, StateID: Equatable> {
     }
 }
 
-/// The state observations and event domain shared by a transition table's row declarations.
+/// The state observations and event domain of a transition table.
 public protocol TransitionTableDomain {
     /// The observable fields that supply the subject, state identifier, and state row types.
     associatedtype Fields: TransitionFieldContent
 
-    /// The events to send to each state, in `allCases` order.
+    /// The events that define the table's columns, in `allCases` order.
     associatedtype EventID: CaseIterable & Hashable
 
     /// The named observations shared by every state.
@@ -53,8 +53,8 @@ extension TransitionTableDomain {
     /// Write `some StateRows` for the result of the table's state declaration.
     public typealias StateRows = Collection<Fields.StateRow>
 
-    /// Write `some EventRows` for the result of the table's event declaration.
-    public typealias EventRows = Collection<TransitionEvent<EventID, StateID>>
+    /// Write `some EventColumns` to declare the expected transitions in the event columns.
+    public typealias EventColumns = Collection<TransitionEvent<EventID, StateID>>
 }
 
 /// A finite specification of how an object's state changes in response to each event.
@@ -70,12 +70,12 @@ public protocol TransitionTable: TransitionTableDomain {
     associatedtype States: StateRows
 
     /// The event rules inferred from the event declaration.
-    associatedtype Events: EventRows
+    associatedtype Events: EventColumns
 
     /// The expected observations for each state identifier.
     @TransitionRowBuilder<Fields.StateRow> var states: States { get }
 
-    /// The explicit transitions between states.
+    /// The rules that specify the expected destination for a source state and event.
     @TransitionRowBuilder<TransitionEvent<EventID, StateID>> var events: Events { get }
 }
 

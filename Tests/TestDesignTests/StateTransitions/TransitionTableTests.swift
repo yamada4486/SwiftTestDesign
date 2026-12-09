@@ -30,7 +30,7 @@ struct TransitionTableTests {
             TransitionState(.on, true)
         }
 
-        var events: some EventRows { rules }
+        var events: some EventColumns { rules }
     }
 
     @Test
@@ -61,7 +61,7 @@ struct TransitionTableTests {
                 for id in Phase.allCases { TransitionState(id, id) }
             }
 
-            var events: some EventRows {
+            var events: some EventColumns {
                 TransitionEvent(.prepare, from: Phase.any, to: .ready)
                 TransitionEvent(.reset, from: RuleMatch.any, to: .any)
             }
@@ -97,7 +97,7 @@ struct TransitionTableTests {
             let fields = TransitionFields(Idle.self, TransitionField("State", \Idle.self))
 
             var states: some StateRows { TransitionState(.idle, .idle) }
-            var events: some EventRows {}
+            var events: some EventColumns {}
         }
 
         var events: [Signal] = []
@@ -129,7 +129,7 @@ struct TransitionTableTests {
                 TransitionState(.on, .on)
             }
 
-            var events: some EventRows {
+            var events: some EventColumns {
                 TransitionEvent(.on, from: .any, to: .on)
                 TransitionEvent(.off, from: .any, to: .off)
             }

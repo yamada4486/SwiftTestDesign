@@ -100,7 +100,7 @@ private struct SwitchTable: TransitionTable {
         TransitionState(.on, true)
     }
 
-    var events: some EventRows {
+    var events: some EventColumns {
         TransitionEvent(.press, from: .off, to: .on)
     }
 }

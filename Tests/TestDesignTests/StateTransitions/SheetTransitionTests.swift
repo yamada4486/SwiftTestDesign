@@ -28,7 +28,7 @@ private struct SheetTable: TransitionTable {
         TransitionState(.editLarge, false, .large, [.large])
     }
 
-    var events: some EventRows {
+    var events: some EventColumns {
         for source in [SheetState.viewDetentMedium, .viewDetentLarge] {
             TransitionEvent(.search, from: source, to: .searching)
             TransitionEvent(.edit, from: source, to: .editLarge)

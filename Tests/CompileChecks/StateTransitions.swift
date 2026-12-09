@@ -30,7 +30,7 @@ private struct ToggleTable: TransitionTable {
         TransitionState(.any, false, 1)
     }
 
-    var events: some EventRows {
+    var events: some EventColumns {
         TransitionEvent(.toggle, from: State.any, to: .on)
         TransitionEvent(.reset, from: RuleMatch.any, to: .off)
     }
@@ -51,13 +51,19 @@ private struct ToggleTable: TransitionTable {
     }
 
     @TransitionRowBuilder<Events.Element>
-    var unknownEvent: some EventRows {
+    var unknownEvent: some EventColumns {
         TransitionEvent(.absent, from: .off, to: .on) // expected-error {{type 'Event' has no member 'absent'}}
     }
 }
 
 private func checkFieldsAreRequired() {
     _ = TransitionFields<State, Toggle, Bool>(State.self) // expected-error {{missing argument for parameter #2 in call}}
+}
+
+private func checkStandaloneStateDefinitionsAreUnavailable() {
+    _ = TransitionStates(State.self, observing: TransitionField("Enabled", \Toggle.enabled)) { // expected-error {{cannot find 'TransitionStates' in scope}}
+        TransitionState(State.off, false)
+    }
 }
 
 private func checkSubjectType(_ table: ToggleTable) {

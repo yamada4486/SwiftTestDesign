@@ -221,7 +221,7 @@ For a table with just one column, see how a song preview handles tracks lasting 
 
 ## Test a sheet's state transitions
 
-A sheet can show content at medium or large height, search at either height, or edit at large height only. In a type conforming to `TransitionTable`, declare what the sheet looks like in each state in `states` and how it responds to each event in `events`.
+A sheet can show content at medium or large height, search at either height, or edit at large height only. In a `TransitionTable`, each row represents a source state and each case in `EventID.allCases` supplies a column. A cell gives the expected destination. Declare the state observations in `states` and the transitions in `events`.
 
 ```swift
 import TestDesign
@@ -246,7 +246,7 @@ private struct SheetTable: TransitionTable {
         TransitionState(.editLarge, false, .large, [.large])
     }
 
-    var events: some EventRows {
+    var events: some EventColumns {
         for source in [SheetState.viewDetentMedium, .viewDetentLarge] {
             TransitionEvent(.search, from: source, to: .searching)
             TransitionEvent(.edit, from: source, to: .editLarge)
@@ -267,7 +267,9 @@ func sheetHandlesEveryEventInEachPresentationState() {
 }
 ```
 
-This test exercises all 20 state and event pairs. To check a request for medium height while editing, the verifier creates a sheet, checks that it matches `.viewDetentMedium`, sends `.edit`, and checks for `.editLarge`. It then sends `.requestMedium` to that same sheet. Because the table omits this transition, the sheet must still match `.editLarge`. [State transition guide](Sources/TestDesign/TestDesign.docc/TestingTransitions.md) · [Complete sheet test and fixture](Tests/TestDesignTests/StateTransitions/SheetTransitionTests.swift)
+This test exercises all 20 state and event pairs. To check a request for medium height while editing, the verifier creates a sheet, checks that it matches `.viewDetentMedium`, sends `.edit`, and checks for `.editLarge`. It then sends `.requestMedium` to that same sheet. Because the table omits this transition, the sheet must still match `.editLarge`.
+
+Call `try SheetTable().validate()` to check the declarations and reachability on their own. When running the table, pass `expect:` to check the event handler's return value. Use `await #verifyTransitions(...)` if `initial:`, `perform:`, or `expect:` is asynchronous. [State transition guide](Sources/TestDesign/TestDesign.docc/TestingTransitions.md) · [Complete sheet test and fixture](Tests/TestDesignTests/StateTransitions/SheetTransitionTests.swift)
 
 ## Installation
 
@@ -289,16 +291,10 @@ For decision tables, rename `Column` to `RuleColumn`, `Rule` to `RuleRow`, and `
 
 Replace `try verifyRules(...)` with `await #verifyRules(table)` in a test with a `RuleTable`.
 
-The old `verifyTransitions` ran a sequence of `Event` or `AsyncEvent` values in declaration order. To migrate a sequence to a table, describe the observable states and expected changes in a type conforming to `TransitionTable`. Pass the table, a fresh subject factory, and the event handler to `#verifyTransitions`. Each state and event pair runs on its own subject. For tests that depend on one particular history, write the sequence and its assertions directly in a Swift Testing test.
-
-When a transition's `initial:`, `perform:`, or `expect:` closure is asynchronous, use `await #verifyTransitions(...)`. Both verification macros record a thrown operation error at the call site and continue with the next case.
-
 ## Migrating from 0.2.0
 
 - For positional `RuleRow` rules, add `.allowingWildcard()` to each column that uses `.any`. Pass plain values for the other columns. If you declare a row’s type explicitly, use `RuleMatch<Value>` for each marked column. For example, a row with an `Int` outcome, an exact `Destination`, and a wildcard-enabled `Bool` has type `RuleRow<Int, Destination, RuleMatch<Bool>>`.
 - Remove the `matching:` label from `RuleRow` calls. For example, write `RuleRow(.any, action: 0)` for a wildcard-enabled column.
-- Replace a `TransitionTableDefinition` or the earlier `TransitionTable(states:initialState:events:rules:)` initializer on `main` with a type conforming to `TransitionTable`. Declare `initialState` and `typealias EventID`. Move the state identifier type and observed fields into `TransitionFields`, the state rows into `var states: some StateRows`, and the event rules into `var events: some EventRows`. Each verification reads the state and event domains at the start of the run.
-- Pass the subject factory and handler from the former `TransitionTable` or `AsyncTransitionTable` initializer to `#verifyTransitions(table, initial: makeSubject, perform: send)`. Include `expect:` if you check the event handler's result.
 - Replace `RuleTable(columns:rows:perform:)` and `AsyncRuleTable(...)` with a type conforming to `RuleTable`. Move the column and row declarations into `columns` and `rows`. Move the operation into `perform(_:)`. Multiple columns pass their inputs as one tuple. For wildcard or mapped columns, declare the row cell types in `Fields`.
 - If you supplied an array of columns, declare each `RuleColumn` on its own line. Replace each `RuleArrayRow` with a `RuleRow` that takes one argument per column. For example, a row with two Boolean cells becomes `RuleRow(true, .any, action: 0)` when the second column allows wildcards. Its table declares `Fields` as `(Bool, RuleMatch<Bool>)`.
 - For custom comparisons, move the comparison into `expect(_:_:)`. For a key-path comparison such as `\.shippingFeeInDollars`, compare `actual.shippingFeeInDollars == expected` in that method.
