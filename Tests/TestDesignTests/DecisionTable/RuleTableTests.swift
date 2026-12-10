@@ -10,6 +10,31 @@ import Testing
 
 struct RuleTableTests {
     @Test
+    func validatesComposedRuleDeclarationsWithoutRunningTheOperation() throws {
+        struct Counts: RuleTable {
+            var columns: some RuleColumns { RuleColumn("Count", values: [1, 2, 3]) }
+
+            @RuleTableRowBuilder<Self>
+            var positiveCounts: some RuleRows {
+                let counts = [0, 1, 2].map { RuleRow($0, action: $0) }
+                counts.dropFirst()
+            }
+
+            var rows: some RuleRows {
+                positiveCounts
+                RuleRow(3, action: 3)
+            }
+
+            func perform(_ count: Int) -> Int {
+                Issue.record("Validation reached the operation.")
+                return count
+            }
+        }
+
+        try Counts().validate()
+    }
+
+    @Test
     func combinesLoopGeneratedRulesWithSurroundingRules() async {
         struct Orders: RuleTable {
             var columns: some RuleColumns {
@@ -278,8 +303,10 @@ struct RuleTableTests {
         }
 
         let table = Orders()
+        let message = "No rule matches the combination (Books=2, Member=true)."
+        #expect(throws: TestDesignError(message)) { try table.validate() }
         let failures = await verificationFailures { await #verifyRules(table) }
-        #expect(failures == ["Invalid decision table: No rule matches the combination (Books=2, Member=true)."])
+        #expect(failures == ["Invalid decision table: \(message)"])
     }
 
     @Test
@@ -305,8 +332,10 @@ struct RuleTableTests {
         }
 
         let table = Orders()
+        let message = "Multiple rules (R1, R2) match the combination (Member=true, Books=1)."
+        #expect(throws: TestDesignError(message)) { try table.validate() }
         let failures = await verificationFailures { await #verifyRules(table) }
-        #expect(failures == ["Invalid decision table: Multiple rules (R1, R2) match the combination (Member=true, Books=1)."])
+        #expect(failures == ["Invalid decision table: \(message)"])
     }
 
     @Test

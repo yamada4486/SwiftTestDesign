@@ -22,21 +22,13 @@ struct TransitionMatrix<Table: TransitionTable> {
     }
 
     private func validatedRuleIndices() throws -> [StateLabel: [EventID: Int]] {
-        try states.validate()
         let stateLabels = states.stateLabels
-        let stateDomain = Set(stateLabels)
+        let stateDomain = try validatedDomain(stateLabels, named: "StateLabel")
+        try states.validate(stateDomain)
         guard stateDomain.contains(initialStateLabel) else {
             throw TestDesignError("Initial state '\(initialStateLabel)' is outside the state domain.")
         }
-        guard !events.isEmpty else {
-            throw TestDesignError("A transition table must declare at least one event.")
-        }
-        var eventDomain = Set<EventID>()
-        for event in events {
-            guard event == event, eventDomain.insert(event).inserted else {
-                throw TestDesignError("Event '\(event)' must appear exactly once in allCases and compare equal to itself.")
-            }
-        }
+        let eventDomain = try validatedDomain(events, named: "EventID")
 
         var ruleIndices: [StateLabel: [EventID: Int]] = [:]
         for (index, rule) in rules.enumerated() {
@@ -63,6 +55,22 @@ struct TransitionMatrix<Table: TransitionTable> {
             }
         }
         return ruleIndices
+    }
+
+    private func validatedDomain<Value: Hashable>(_ cases: [Value], named name: String) throws -> Set<Value> {
+        guard !cases.isEmpty else {
+            throw TestDesignError("\(name).allCases must contain at least one value.")
+        }
+        var domain = Set<Value>()
+        for value in cases {
+            guard value == value else {
+                throw TestDesignError("Value '\(value)' in \(name).allCases does not compare equal to itself.")
+            }
+            guard domain.insert(value).inserted else {
+                throw TestDesignError("Value '\(value)' appears more than once in \(name).allCases.")
+            }
+        }
+        return domain
     }
 
     func verificationPlan() throws -> some Sequence<(cell: Row, preparation: [Row])> {

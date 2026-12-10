@@ -87,7 +87,7 @@ Each case in `SheetStateLabel.allCases` needs one state row. Swift checks the nu
 
 Key paths can also read computed properties. Here, `\.detents` reads the set of heights the sheet allows in its current mode.
 
-Use a loop for rules shared by several states, as with search and edit in the viewing states. Use `from: .any` to apply reset from every state. Two rules that cover the same cell are ambiguous, even when their destinations agree.
+Both `states` and `events` accept individual declarations, collections, and `for` loops. The loop above shares the search and edit rules between the two viewing states. The reset rule uses `from: .any` to apply from every state. Two explicit rules that cover the same cell are ambiguous, even when their destinations agree.
 
 ## Verify the transitions
 
@@ -116,4 +116,6 @@ The table checks one path to each source state. If closing search should restore
 
 ## Reuse a specification
 
-Call ``TransitionTable/validate()`` to check state definitions, rules, and reachability. To exercise the same specification with different implementations, supply their dependencies when constructing the table and use them in `initialSubject` or `perform(_:_:)`. If creating the subject requires asynchronous work or can fail, `initialSubject` supports a `get async throws` accessor. The `perform` and `expect` methods can also be synchronous, asynchronous, or throwing. An async helper that constructs a non-`Sendable` subject can use `nonisolated(nonsending)` to run on the verifier's actor.
+Call ``TransitionTable/validate()`` to check state definitions, event rules, and reachability. For example, `try SheetTable().validate()` checks all 20 cells without reading `initialSubject` or sending any events. Invalid declarations throw a ``TestDesignError``.
+
+To exercise the same specification with different implementations, supply their dependencies when constructing the table and use them in `initialSubject` or `perform(_:_:)`. If creating the subject requires asynchronous work or can fail, `initialSubject` supports a `get async throws` accessor. The `perform` and `expect` methods can also be synchronous, asynchronous, or throwing. An async helper that constructs a non-`Sendable` subject can use `nonisolated(nonsending)` to run on the verifier's actor.

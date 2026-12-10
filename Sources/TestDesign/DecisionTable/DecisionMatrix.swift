@@ -20,17 +20,39 @@ struct DecisionMatrix<Table: RuleTable> {
         rules = Array(table.rows)
     }
 
-    /// Validates every combination before yielding any cases in declaration order.
+    func validate() throws {
+        try forEachMatch { _ in }
+    }
+
+    /// Validates every combination before yielding any cases in column value order.
     func cases() throws -> some Sequence<DecisionCase<Table.Inputs, Table.Outcome>> {
+        var matches: [Match] = []
+        try forEachMatch { matches.append($0) }
+        return matches.lazy.map { match in
+            DecisionCase(
+                inputs: columns.inputsAt(match.indices),
+                expected: match.outcome,
+                ruleDescription: "\(ruleName(at: match.rule)) (\(description(of: match.indices)))"
+            )
+        }
+    }
+}
+
+private extension DecisionMatrix {
+    typealias Match = (indices: [Int], rule: Int, outcome: Table.Outcome)
+
+    /// Visits executable combinations as it checks coverage, overlaps, and unresolved rules.
+    func forEachMatch(_ visitMatch: (Match) -> Void) throws {
         let patterns = try rulePatterns()
-        var matches: [(indices: [Int], rule: Int, outcome: Table.Outcome)] = []
+        var hasExecutableCase = false
         var combination: [Int] = []
         func visit(_ depth: Int, remaining: [Int]) throws {
             if depth == columns.domains.count {
                 let index = try uniqueRuleIndex(for: combination, indices: remaining)
                 switch rules[index].disposition {
                 case let .outcome(outcome), let .otherwise(outcome):
-                    matches.append((combination, index, outcome))
+                    hasExecutableCase = true
+                    visitMatch((combination, index, outcome))
                 case .infeasible: break
                 case let .unresolved(question):
                     throw TestDesignError("Rule \(ruleName(at: index)) is unresolved for (\(description(of: combination))). \(question)")
@@ -46,18 +68,9 @@ struct DecisionMatrix<Table: RuleTable> {
             }
         }
         try visit(0, remaining: Array(rules.indices))
-        guard !matches.isEmpty else { throw TestDesignError("There are no executable test cases.") }
-        return matches.lazy.map { match in
-            DecisionCase(
-                inputs: columns.inputsAt(match.indices),
-                expected: match.outcome,
-                ruleDescription: "\(ruleName(at: match.rule)) (\(description(of: match.indices)))"
-            )
-        }
+        guard hasExecutableCase else { throw TestDesignError("There are no executable test cases.") }
     }
-}
 
-private extension DecisionMatrix {
     func ruleName(at index: Int) -> String {
         "R\(index + 1)"
     }

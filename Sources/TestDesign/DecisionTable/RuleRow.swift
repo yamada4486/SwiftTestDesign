@@ -10,19 +10,20 @@ public struct RuleRow<Outcome: Sendable, each Value: Hashable & Sendable>: Senda
     let values: (repeat each Value)?
     let disposition: RuleDisposition<Outcome>
 
-    /// Specifies the action for the entries in column order.
+    /// Supplies the expected outcome for the entries in column order.
+    ///
     /// Each entry uses the column's value type, or `RuleMatch<Value>` for a column
     /// declared with `allowingWildcard()`.
     public init(_ values: repeat each Value, action: Outcome) {
         self.init(values: (repeat each values), disposition: .outcome(action))
     }
 
-    /// Identifies an impossible combination and explains why it cannot occur.
+    /// Skips matching combinations and records the reason they cannot occur.
     public init(_ values: repeat each Value, infeasibleBecause reason: String) {
         self.init(values: (repeat each values), disposition: .infeasible(reason))
     }
 
-    /// Records a question that prevents determining the action for this combination.
+    /// Fails validation with the supplied question when a combination matches this row.
     public init(_ values: repeat each Value, unresolvedBecause question: String) {
         self.init(values: (repeat each values), disposition: .unresolved(question))
     }

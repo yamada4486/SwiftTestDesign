@@ -8,6 +8,7 @@
 /// A table-defined label and the field observations that describe its logical state.
 ///
 /// A row can be shared by subjects whose fields have the same value types.
+/// It is `Sendable` when its label and field values are `Sendable`.
 public struct TransitionState<StateLabel, each Value: Equatable> {
     let label: StateLabel
     private let matches: (repeat RuleMatch<each Value>)
@@ -51,3 +52,5 @@ public struct TransitionState<StateLabel, each Value: Equatable> {
         return differences
     }
 }
+
+extension TransitionState: Sendable where StateLabel: Sendable, repeat each Value: Sendable {}

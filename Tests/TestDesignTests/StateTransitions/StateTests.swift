@@ -12,6 +12,12 @@ struct StateTests {
     private enum SheetMode: CaseIterable { case viewing, editing }
     private enum Action: CaseIterable { case edit }
 
+    private static let editingStates = [
+        TransitionState(label: SheetMode.viewing, false),
+        TransitionState(label: .editing, matching: .value(true)),
+    ]
+    private static let editEvent = TransitionEvent(Action.edit, from: SheetMode.viewing, to: .editing)
+
     private protocol Editable {
         init()
         var editing: Bool { get set }
@@ -30,9 +36,7 @@ struct StateTests {
         let fields: Fields
         let states: [Fields.StateRow]
 
-        var events: some EventColumns {
-            TransitionEvent(.edit, from: .viewing, to: .editing)
-        }
+        var events: some EventColumns { StateTests.editEvent }
 
         var initialSubject: Fields.Subject { Fields.Subject() }
 
@@ -48,15 +52,11 @@ struct StateTests {
         struct EditingFlag: Editable {
             var editing = false
         }
-        let rows = [
-            TransitionState(label: SheetMode.viewing, false),
-            TransitionState(label: .editing, matching: .value(true)),
-        ]
         let sheetFields = TransitionStateFields<SheetMode, Sheet, Bool>(\.editing)
         let flagFields = TransitionStateFields<SheetMode, EditingFlag, Bool>(\.editing)
 
-        try SheetTable(fields: sheetFields, states: rows).validate()
-        try SheetTable(fields: flagFields, states: rows).validate()
+        try SheetTable(fields: sheetFields, states: Self.editingStates).validate()
+        try SheetTable(fields: flagFields, states: Self.editingStates).validate()
     }
 
     @Test

@@ -6,6 +6,8 @@
 //
 
 /// The expected destination for one or more source states in an event column.
+///
+/// The declaration is `Sendable` when its event and state labels are `Sendable`.
 public struct TransitionEvent<EventID, StateLabel: Equatable> {
     let source: RuleMatch<StateLabel>
     let event: EventID
@@ -28,12 +30,14 @@ public struct TransitionEvent<EventID, StateLabel: Equatable> {
     }
 }
 
+extension TransitionEvent: Sendable where EventID: Sendable, StateLabel: Sendable {}
+
 /// The initial state label and subject used to infer a table's state row and key path types.
 public protocol TransitionTableInitialValues {
     /// The object or value under test.
     associatedtype InitialSubject
 
-    /// The table's labels for observable states, in verification order.
+    /// The labels for observable states. Their `allCases` order determines the row order during verification.
     associatedtype InitialStateLabel: CaseIterable & Hashable
 
     /// The label of the state row that each fresh subject must match.
@@ -45,7 +49,7 @@ public protocol TransitionTableInitialValues {
 }
 
 extension TransitionTableInitialValues {
-    /// Declares the observed properties in state row order, for example `StateFields(\.isEditing, \.selection)`.
+    /// Declares the key paths in the order of the values in each state row, for example `StateFields(\.isEditing, \.selection)`.
     public typealias StateFields<First: Equatable, each Rest: Equatable> =
         TransitionStateFields<InitialStateLabel, InitialSubject, First, repeat each Rest>
 }
@@ -58,7 +62,7 @@ public protocol TransitionTableDomain {
     /// The events that define the table's columns, in `allCases` order.
     associatedtype EventID: CaseIterable & Hashable
 
-    /// The observations shared by every state, in state row order.
+    /// The key paths shared by every state, in the order of the values in each state row.
     var fields: Fields { get }
 
     /// The label of the state row that each fresh subject must match.
@@ -79,7 +83,7 @@ extension TransitionTableDomain {
     public typealias EventColumns = Collection<TransitionEvent<EventID, StateLabel>>
 }
 
-/// A finite specification of how an object's state changes in response to each event.
+/// A finite specification of how a subject's state changes in response to each event.
 ///
 /// Declare the observations in `fields`, one ``TransitionState`` per label in `states`,
 /// and a ``TransitionEvent`` for each explicit transition in `events`. Each validation
@@ -98,16 +102,22 @@ where InitialSubject == Subject, InitialStateLabel == StateLabel {
     /// The value returned by the event handler.
     associatedtype Actual
 
-    /// The expected observations for each state label.
+    /// One row of expected field values for each state label in `allCases`.
     @TransitionRowBuilder<Fields.StateRow> var states: States { get }
 
     /// The rules that specify the expected destination for a source state and event.
     @TransitionRowBuilder<TransitionEvent<EventID, StateLabel>> var events: Events { get }
 
     /// Sends an event to the subject during preparation or when exercising the cell.
+    ///
+    /// Verification checks the subject's state after each event. Only the final event's
+    /// return value is passed to `expect(_:_:_:)`. Implement this method synchronously or asynchronously.
     nonisolated(nonsending) func perform(_ subject: inout Subject, _ event: EventID) async throws -> Actual
 
-    /// Checks the cell's event result after its destination matches. The default accepts any result.
+    /// Checks the final event's return value using the cell's source label and event.
+    ///
+    /// Verification calls this method after the subject matches the expected destination.
+    /// Return `false` or throw to report a failure for this cell. The default accepts any result.
     nonisolated(nonsending) func expect(_ actual: Actual, _ source: StateLabel, _ event: EventID) async throws -> Bool
 }
 
@@ -116,6 +126,9 @@ extension TransitionTable {
     public func expect(_ actual: Actual, _ source: StateLabel, _ event: EventID) -> Bool { true }
 
     /// Checks state definitions, event rules, and reachability from the initial state.
+    ///
+    /// Throws a ``TestDesignError`` for an invalid declaration. Validation completes
+    /// before verification reads `initialSubject` or calls `perform` or `expect`.
     public func validate() throws {
         _ = try TransitionMatrix(self).verificationPlan()
     }

@@ -113,6 +113,12 @@ private struct OrderedColumnsTable: RuleTable {
     @RuleTableRowBuilder<Self>
     var missingCellInArray: some RuleRows {
         let oneColumn = RuleRow(Size.small, action: 0)
-        [oneColumn] // expected-error {{cannot convert value of type 'RuleRow<Int, Size>' to expected element type}} expected-note {{arguments to generic parameter 'Value'}}
+        [oneColumn] // expected-error {{pack expansion requires that 'Size' and 'Size, Region' have the same shape}}
+    }
+
+    @RuleTableRowBuilder<Self>
+    var inferredRuleArrays: some RuleRows {
+        []
+        [.otherwise(0)]
     }
 }

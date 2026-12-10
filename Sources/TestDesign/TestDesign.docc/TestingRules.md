@@ -190,7 +190,9 @@ func ordersHaveTheExpectedShippingFees() async {
 
 `Fields` defaults to the input type of `perform`. Declare it explicitly when a column maps a row value to a different input type or accepts wildcards. Here the last column accepts `true`, `false`, and `.any` in rows and passes a representative `Decimal` to `perform`. A true match selects the `yes:` value ($30). The last row covers all four international express orders.
 
-The row builder accepts one rule per line, a previously defined array of rules, or a `for` loop. For an optional column, `nil` matches the missing value. In a wildcard-enabled optional column, use `.value(nil)` for an exact match and `.any` for every declared value, including `nil`.
+The row builder accepts individual rules, collections of rules, and `for` loops in declaration order. To group the domestic shipping rules in a separate property, declare `@RuleTableRowBuilder<Self> var domesticRows: some RuleRows` on the table. Include `domesticRows` on its own line in `rows` alongside the international shipping rules.
+
+For an optional column, `nil` matches the missing value. In a wildcard-enabled optional column, use `.value(nil)` for an exact match and `.any` for every declared value, including `nil`.
 
 Verification checks coverage and overlaps before creating any orders. It then calls `perform` and `expect` for each of the 16 cases. Here `expect` compares an order's fee with the amount in its row. A failed comparison or thrown error reports the case at the macro invocation and verification continues with the next case.
 
@@ -309,7 +311,7 @@ func catalogSearchReturnsTheExpectedNumberOfTitles() async {
 
 ## Diagnose gaps and overlaps
 
-`#verifyRules` validates the table before running any cases.
+`await #verifyRules(table)` validates the table before running any cases. To check the declarations on their own, call ``RuleTable/validate()``. For example, `try ShippingFeeTable().validate()` checks all 16 combinations without calling `perform` or `expect`. Invalid declarations throw a ``TestDesignError``.
 
 - Omit the fallback when the policy has no default outcome. If a combination is missing a rule, ``TestDesignError`` identifies the condition values. If several explicit rules match, the error identifies the overlapping rules.
 - Document an impossible combination with `infeasibleBecause:` and explain what prevents it. When generating cases from columns, the verifier skips that combination.

@@ -16,10 +16,11 @@ public protocol RuleTableOperation {
     /// The value returned by the operation under test.
     associatedtype Actual
 
-    /// The expected action in a row. By default it has the operation's result type.
+    /// The expected outcome supplied by a row's `action:` argument or fallback.
+    /// Defaults to the operation's result type.
     associatedtype Outcome: Sendable = Actual
 
-    /// Runs the operation for one feasible input. A synchronous implementation is also supported.
+    /// Runs the operation for one feasible combination of representative inputs.
     nonisolated(nonsending) func perform(_ inputs: Inputs) async throws -> Actual
 
     /// Compares the operation's result with the matching row's expected outcome.
@@ -36,8 +37,10 @@ extension RuleTableOperation where Actual == Outcome, Outcome: Equatable {
 /// A decision table whose columns generate test inputs and whose rows specify the expected outcomes.
 ///
 /// Declare one ``RuleColumn`` per line in `columns` and one ``RuleRow`` per line in `rows`.
-/// Implement `perform(_:)` to test each case. Override `expect(_:_:)` for a custom comparison.
-/// Call `await #verifyRules(table)` to validate coverage and execute every feasible case in order.
+/// Implement `perform(_:)` to test each case. Implement `expect(_:_:)` for a custom comparison.
+/// Both methods support synchronous, asynchronous, and throwing implementations.
+/// Call `await #verifyRules(table)` to validate coverage and execute each feasible combination
+/// in column value order. Call ``validate()`` to check the declarations on their own.
 public protocol RuleTable: RuleTableOperation {
     /// The concrete column declaration inferred from the column builder.
     associatedtype Columns: RuleColumnContent<Self>
@@ -48,7 +51,7 @@ public protocol RuleTable: RuleTableOperation {
     /// The columns and the representative input for each condition value.
     @RuleColumnBuilder<Self> var columns: Columns { get }
 
-    /// The expected outcome for each combination of condition values.
+    /// The rules that assign outcomes or explain infeasible and unresolved combinations.
     @RuleTableRowBuilder<Self> var rows: Rows { get }
 }
 
@@ -58,4 +61,12 @@ extension RuleTable {
 
     /// Write `some RuleRows` for the result of the table's row declaration.
     public typealias RuleRows = Collection<RuleTableRow<Self>>
+
+    /// Checks column values, rule coverage, and overlaps.
+    ///
+    /// Throws a ``TestDesignError`` for invalid declarations, an unresolved combination,
+    /// or a table with no executable cases. Validation does not call `perform(_:)` or `expect(_:_:)`.
+    public func validate() throws {
+        try DecisionMatrix(self).validate()
+    }
 }

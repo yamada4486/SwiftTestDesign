@@ -1,16 +1,16 @@
 # ``TestDesign``
 
-Apply QA techniques such as decision table testing and state transition testing in Swift Testing.
+Test combinations of inputs and changes of state with Swift Testing.
 
 ## Overview
 
-Two destinations, two shipping services, two membership statuses, and two order subtotals give 16 combinations to test. With one Swift Testing method per combination, four methods assert the same $25 fee for international express. A single ``RuleTable`` test groups those four orders into one row and uses six rows to check all 16 fees. For the individual test methods and the full table, see <doc:TestingRules>.
+Use a ``RuleTable`` when an expected outcome depends on several conditions. Declare representative inputs in `columns` and their expected outcomes in `rows`. The verifier checks for missing and overlapping rules, then calls `perform(_:)` once for each feasible combination. For example, six rules can specify the shipping fees for 16 orders. See <doc:TestingRules>.
 
-The verifier generates one test case for each feasible combination of representative column values. Before running the cases, it checks for combinations that have no matching rule or match more than one explicit rule.
+Use a ``TransitionTable`` when an event's effect depends on the subject's current state. Describe the observable states in `fields` and `states`, then declare their transitions in `events`. For each state and event pair, the verifier takes a fresh `initialSubject` to the source state and calls `perform(_:_:)` to send the event. An omitted transition expects the subject to stay in its source state. See <doc:TestingTransitions>.
 
-Use a type conforming to ``TransitionTable`` when an object's response to an event depends on its current state. Declare the observed fields and pair each test-defined state label with its expected field values in `var states: some StateRows`. Select the starting label with `initialStateLabel` and describe the transitions in `var events: some EventColumns`. For every state and event pair, the verifier follows a path from the initial state on a fresh subject, then sends the event and checks the resulting state. An omitted transition expects the subject to stay in its source state.
+Import `TestDesign` and `Testing` in your test file. Both verification macros work with synchronous, asynchronous, and throwing table methods. Use `await #verifyRules(table)` or `await #verifyTransitions(table)` in an asynchronous test. An invalid declaration produces one failure at the macro call site. A valid table records one expectation per feasible combination or transition cell.
 
-Define `columns`, `rows`, and `perform` in a type conforming to ``RuleTable``, then call `await #verifyRules(table)`. In a ``TransitionTable``, provide a fresh subject for each cell through the read-only `initialSubject` property and implement `perform(_:_:)` to send an event. Call `await #verifyTransitions(table)`. Both macros accept synchronous and asynchronous operations and record one Swift Testing expectation per case at the macro call site.
+To validate a specification on its own, call `try table.validate()`. Both table types check their declarations without calling `perform` or `expect`.
 
 ## Topics
 
@@ -23,8 +23,8 @@ Define `columns`, `rows`, and `perform` in a type conforming to ``RuleTable``, t
 
 - ``RuleTable``
 - ``RuleColumn``
-- ``RuleMatch``
 - ``RuleRow``
+- ``verifyRules(_:)``
 
 ### State transition tables
 
@@ -32,3 +32,9 @@ Define `columns`, `rows`, and `perform` in a type conforming to ``RuleTable``, t
 - ``TransitionStateFields``
 - ``TransitionState``
 - ``TransitionEvent``
+- ``verifyTransitions(_:)``
+
+### Matching and diagnostics
+
+- ``RuleMatch``
+- ``TestDesignError``

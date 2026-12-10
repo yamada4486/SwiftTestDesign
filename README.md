@@ -1,6 +1,27 @@
 # SwiftTestDesign
 
-SwiftTestDesign adds decision tables and state transition tables to Swift Testing. With `RuleTable`, one row can describe the expected result for several cases, and Swift Testing still checks each combination of inputs.
+SwiftTestDesign adds decision tables and state transition tables to Swift Testing.
+
+| When to use it | Declare | Verify |
+| --- | --- | --- |
+| An outcome depends on a combination of inputs | A `RuleTable` with a column for each condition and rows describing the expected outcomes | `await #verifyRules(table)` checks every feasible combination. |
+| An event's effect depends on the current state | A `TransitionTable` with observable states and the expected destination for each event that changes state | `await #verifyTransitions(table)` checks every state and event pair on a fresh subject. |
+
+Both macros validate the declarations before calling `perform`. To check a table on its own, call `try table.validate()`. [Decision rule guide](Sources/TestDesign/TestDesign.docc/TestingRules.md) · [State transition guide](Sources/TestDesign/TestDesign.docc/TestingTransitions.md)
+
+## Installation
+
+Version 0.3.0 requires Swift 6.4 or later and a minimum deployment target of 26 on iOS, macOS, Mac Catalyst, watchOS, tvOS, and visionOS. Add the package to your `Package.swift` dependencies.
+
+```swift
+.package(url: "https://github.com/yamada4486/SwiftTestDesign.git", from: "0.3.0")
+```
+
+Add the library product to your test target's dependencies, then import `TestDesign` and `Testing` in your test file.
+
+```swift
+.product(name: "TestDesign", package: "SwiftTestDesign")
+```
 
 ## Test a shipping policy
 
@@ -48,6 +69,9 @@ private struct ShippingPolicy {
 ### One Swift Testing method per case
 
 Each cell in the fee table has its own `@Test` method. The 16 methods below follow the table row by row. [Runnable shipping tests](Tests/TestDesignTests/DecisionTable/ShippingFeeTests.swift)
+
+<details>
+<summary>Show the 16 individual tests</summary>
 
 ```swift
 import Testing
@@ -169,6 +193,8 @@ struct ShippingFeeTests {
 }
 ```
 
+</details>
+
 ### The same 16 cases with RuleTable
 
 The last four methods all expect $25 for international express. The test marks the membership and subtotal columns with `.allowingWildcard()`. Its last row uses `.any` in both positions to cover all four orders.
@@ -268,35 +294,30 @@ The verifier reads `initialSubject` once for each of the 20 state and event pair
 
 Implement `expect(_:_:_:)` on the table to check the return value from `perform` for a particular source state and event. Always call `await #verifyTransitions(table)`, including when the methods are synchronous. Call `try SheetTable().validate()` to check the declarations and reachability on their own. [State transition guide](Sources/TestDesign/TestDesign.docc/TestingTransitions.md) · [Complete sheet test and fixture](Tests/TestDesignTests/StateTransitions/SheetTransitionTests.swift)
 
-## Installation
-
-The declarative `RuleTable` and `TransitionTable` APIs are on `main`. They require Swift 6.4 or later and a minimum deployment target of 26 on iOS, macOS, Mac Catalyst, watchOS, tvOS, and visionOS. Add the branch to your `Package.swift` dependencies to run these examples.
-
-```swift
-.package(url: "https://github.com/yamada4486/SwiftTestDesign.git", branch: "main")
-```
-
-Then add the `TestDesign` product to your test target's dependencies.
-
-```swift
-.product(name: "TestDesign", package: "SwiftTestDesign")
-```
-
-## Migrating from 0.1.0
-
-For decision tables, rename `Column` to `RuleColumn`, `Rule` to `RuleRow`, and `DecisionMatch` to `RuleMatch`. Replace `Otherwise(outcome)` with `.otherwise(outcome)` in a row array or `RuleRow.otherwise(outcome)` in a rule builder.
-
-Replace `try verifyRules(...)` with `await #verifyRules(table)` in a test with a `RuleTable`.
-
 ## Migrating from 0.2.0
+
+Mark the test `async` and await the verification macro for both synchronous and asynchronous table methods.
+
+### Decision tables
 
 - For positional `RuleRow` rules, add `.allowingWildcard()` to each column that uses `.any`. Pass plain values for the other columns. If you declare a row’s type explicitly, use `RuleMatch<Value>` for each marked column. For example, a row with an `Int` outcome, an exact `Destination`, and a wildcard-enabled `Bool` has type `RuleRow<Int, Destination, RuleMatch<Bool>>`.
 - Remove the `matching:` label from `RuleRow` calls. For example, write `RuleRow(.any, action: 0)` for a wildcard-enabled column.
 - Replace `RuleTable(columns:rows:perform:)` and `AsyncRuleTable(...)` with a type conforming to `RuleTable`. Move the column and row declarations into `columns` and `rows`. Move the operation into `perform(_:)`. Multiple columns pass their inputs as one tuple. For wildcard or mapped columns, declare the row cell types in `Fields`.
 - If you supplied an array of columns, declare each `RuleColumn` on its own line. Replace each `RuleArrayRow` with a `RuleRow` that takes one argument per column. For example, a row with two Boolean cells becomes `RuleRow(true, .any, action: 0)` when the second column allows wildcards. Its table declares `Fields` as `(Bool, RuleMatch<Bool>)`.
 - For custom comparisons, move the comparison into `expect(_:_:)`. For a key-path comparison such as `\.shippingFeeInDollars`, compare `actual.shippingFeeInDollars == expected` in that method.
-- Mark the test `async` and call `await #verifyRules(table)` for both synchronous and asynchronous methods.
-- To check an existing collection of fixtures, pair each input with its expected outcome and pass the cases to a parameterized Swift Testing test using `@Test(arguments:)`.
+- If you used `DecisionTable` to classify an existing collection of fixtures, pair each input with its expected outcome and pass the cases to a parameterized Swift Testing test using `@Test(arguments:)`.
+
+### State transition tables
+
+- Replace `TransitionTableDefinition`, `TransitionTable(...)`, and `AsyncTransitionTable(...)` with a type conforming to `TransitionTable`. Move the initial state label into `initialStateLabel` and the `initial:` factory into the `initialSubject` getter.
+- Move the key paths from `TransitionStates` and `TransitionField` into `fields` using `StateFields(\.property, …)`. If a field used a closure to read the subject, expose that observation as a computed property and pass its key path. In `var states: some StateRows`, write `TransitionState(label: …)` with the expected values in key path order.
+- Set `typealias EventID` to your event type and move the `TransitionEvent` declarations into `var events: some EventColumns`. Move the `perform:` closure into `perform(_:_:)` and any `expect:` closure into `expect(_:_:_:)`. Call `await #verifyTransitions(table)`.
+
+## Migrating from 0.1.0
+
+For decision tables, rename `Column` to `RuleColumn`, `Rule` to `RuleRow`, and `DecisionMatch` to `RuleMatch`. Replace `Otherwise(outcome)` with `RuleRow.otherwise(outcome)` and use `await #verifyRules(table)` in place of `try verifyRules(...)`. The 0.2.0 migration steps above describe the current table declarations.
+
+For a sequence passed to `verifyTransitions`, describe its observable states and events in a `TransitionTable`. Each cell starts with a fresh subject and follows a shortest path to its source state. To check behavior that depends on one particular sequence of events, send those events to the same subject in a Swift Testing test.
 
 ## Run the tests
 

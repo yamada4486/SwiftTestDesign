@@ -9,7 +9,7 @@ public struct RuleTableRow<Table: RuleTableOperation>: Sendable {
     let disposition: RuleDisposition<Table.Outcome>
 }
 
-/// Collects a rule table's rows in declaration order, including rows supplied in arrays and loops.
+/// Collects a rule table's rows in declaration order, including rows supplied in collections and loops.
 @resultBuilder
 public enum RuleTableRowBuilder<Table: RuleTableOperation> {
     /// Checks each entry and the outcome against the table's declared types.
@@ -19,11 +19,16 @@ public enum RuleTableRowBuilder<Table: RuleTableOperation> {
         [RuleTableRow(fields: row.values, disposition: row.disposition)]
     }
 
-    /// Includes an array of previously declared positional rows.
+    /// Includes previously declared rules in collection order.
     public static func buildExpression<each Value>(
-        _ rows: [RuleRow<Table.Outcome, repeat each Value>]
+        _ rows: some Collection<RuleRow<Table.Outcome, repeat each Value>>
     ) -> [RuleTableRow<Table>] where Table.Fields == (repeat each Value) {
         rows.map { RuleTableRow(fields: $0.values, disposition: $0.disposition) }
+    }
+
+    /// Includes rows collected by another row declaration for the same table.
+    public static func buildExpression(_ rows: any Collection<RuleTableRow<Table>>) -> [RuleTableRow<Table>] {
+        Array(rows)
     }
 
     /// Collects the rows from successive declarations.

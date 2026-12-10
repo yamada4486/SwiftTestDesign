@@ -37,7 +37,7 @@ public struct RuleColumn<Value: Hashable & Sendable, Input: Sendable>: Sendable 
         self.matchIndex = matchIndex
     }
 
-    /// Accepts an exact match or `.any` in this column of a positional rule.
+    /// Accepts an exact match or `.any` in this column of a rule row.
     ///
     /// Supported literals, such as `true` and `42`, express exact matches directly.
     /// Use `.value(nil)` to match only nil in an optional column. The operation still

@@ -140,6 +140,27 @@ struct VerifyTransitionsTests {
         #expect(sent == [.edit])
     }
 
+    @Test
+    func aThrowingInitialSubjectIdentifiesTheCellAndSkipsItsEvent() async {
+        enum Failure: Error { case unavailable }
+        var created = 0
+        var checked: [Input] = []
+        let table = SheetTable(makeSheet: {
+            created += 1
+            if created == 1 { throw Failure.unavailable }
+            return Sheet(isEditing: false)
+        }, send: { sheet, event in
+            if event == .edit { sheet.isEditing = true }
+        }, check: { _, _, event in
+            checked.append(event)
+            return true
+        })
+
+        let failures = await verificationFailures { await #verifyTransitions(table) }
+        #expect(failures == ["viewing × edit → editing: Creating initial subject: unavailable"])
+        #expect(checked == [.shrink, .edit, .shrink])
+    }
+
     private enum Stage: CaseIterable { case finished, queued, running }
     private enum JobEvent: CaseIterable { case advance }
     private final class Job {
@@ -333,8 +354,9 @@ struct VerifyTransitionsTests {
     @Test
     @MainActor
     func awaitsEachResultAssertionOnTheCallingActorAndContinuesAfterAnError() async {
-        final class Session {
+        final class Session: CustomDebugStringConvertible {
             var editing = false
+            var debugDescription: String { "Session(editing: \(editing))" }
         }
         enum Failure: Error { case rejected }
 
@@ -383,7 +405,10 @@ struct VerifyTransitionsTests {
         let failures = await verificationFailures {
             await #verifyTransitions(table)
         }
-        #expect(failures == ["editing × edit → editing: rejected", "editing × shrink → editing: rejected"])
+        #expect(failures == [
+            "editing × edit → editing: actual Session(editing: true), comparison threw rejected.",
+            "editing × shrink → editing: actual Session(editing: true), comparison threw rejected.",
+        ])
         #expect(table.calls == [
             "make", "send edit", "check true",
             "make", "send shrink", "check false",

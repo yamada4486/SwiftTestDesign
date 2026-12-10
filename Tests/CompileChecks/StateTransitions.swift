@@ -69,6 +69,12 @@ private func checkFieldRootsMatchTheSubject() {
     _ = ToggleTable.StateFields(\.enabled, \String.count) // expected-error {{cannot convert value of type 'KeyPath<String, Int>' to expected argument type 'KeyPath<Toggle, Int>'}} expected-note {{arguments to generic parameter 'Root'}}
 }
 
+private func checkSendableTransitionDeclarations() {
+    func requireSendable<T: Sendable>(_ value: T) {}
+    requireSendable(TransitionState(label: State.on, matching: .value(true), RuleMatch<Int>.any))
+    requireSendable(TransitionEvent(Event.reset, from: RuleMatch.any, to: State.off))
+}
+
 private struct DomainWithoutInitialSubject: TransitionTableDomain {
     typealias EventID = Event
 

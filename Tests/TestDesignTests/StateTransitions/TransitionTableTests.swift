@@ -232,7 +232,34 @@ struct TransitionTableTests {
     func requiresANonemptyEventDomainOfUniqueValues() {
         let repeated = PowerTable<RepeatedSignal>()
         let empty = PowerTable<NoSignal>()
-        #expect(throws: TestDesignError.self) { try repeated.validate() }
-        #expect(throws: TestDesignError.self) { try empty.validate() }
+        #expect(throws: TestDesignError("Value 'reset' appears more than once in EventID.allCases.")) {
+            try repeated.validate()
+        }
+        #expect(throws: TestDesignError("EventID.allCases must contain at least one value.")) {
+            try empty.validate()
+        }
+    }
+
+    @Test
+    func rejectsANonreflexiveStateLabelBeforeMatchingStateRows() {
+        struct Label: Hashable, CaseIterable {
+            let value: Double
+            static let allCases = [Label(value: .nan)]
+        }
+        struct Table: TransitionTable {
+            typealias EventID = Signal
+
+            let initialStateLabel = Label(value: .nan)
+            let fields = StateFields(\.self)
+            var initialSubject: Bool { false }
+            var states: some StateRows { TransitionState(label: initialStateLabel, false) }
+            var events: some EventColumns {}
+            func perform(_ subject: inout Bool, _ event: Signal) {}
+        }
+
+        let table = Table()
+        #expect(throws: TestDesignError("Value '\(table.initialStateLabel)' in StateLabel.allCases does not compare equal to itself.")) {
+            try table.validate()
+        }
     }
 }

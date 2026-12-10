@@ -13,12 +13,18 @@ public nonisolated(nonsending) func _verifyTransitions<Table: TransitionTable>(
     do {
         for (cell, preparation) in try matrix.verificationPlan() {
             let name = matrix.describe(cell)
+            let result: Table.Actual
             do {
-                let result = try await matrix.verify(cell: cell, preparation: preparation, table: table)
+                result = try await matrix.verify(cell: cell, preparation: preparation, table: table)
+            } catch {
+                report(false, "\(name): \(error)")
+                continue
+            }
+            do {
                 let passed = try await table.expect(result, cell.source, cell.event)
                 report(passed, passed ? name : "\(name): unexpected result \(String(reflecting: result)).")
             } catch {
-                report(false, "\(name): \(error)")
+                report(false, "\(name): actual \(String(reflecting: result)), comparison threw \(error).")
             }
         }
     } catch {
@@ -30,7 +36,12 @@ private extension TransitionMatrix {
     nonisolated(nonsending) func verify(
         cell: Row, preparation: [Row], table: Table
     ) async throws -> Table.Actual {
-        var subject = try await table.initialSubject
+        var subject: Subject
+        do {
+            subject = try await table.initialSubject
+        } catch {
+            throw TestDesignError("Creating initial subject: \(error)")
+        }
         nonisolated(nonsending) func send(_ step: Row) async throws -> Table.Actual {
             do {
                 return try await table.perform(&subject, step.event)

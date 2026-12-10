@@ -40,14 +40,15 @@ public struct TransitionStateFields<StateLabel: CaseIterable & Hashable, Subject
                 row.differences(in: subject, keyPaths: first, repeat each rest)
             }
         }
-        return TransitionStateObservations(stateLabels: cases, differencesByLabel: observations) {
-            try validate(cases: cases, states: rows)
+        return TransitionStateObservations(stateLabels: cases, differencesByLabel: observations) { domain in
+            try validate(states: rows, labels: cases, domain: domain)
         }
     }
 
     private func validate(
-        cases: [StateLabel],
-        states: [TransitionState<StateLabel, First, repeat each Rest>]
+        states: [TransitionState<StateLabel, First, repeat each Rest>],
+        labels: [StateLabel],
+        domain: Set<StateLabel>
     ) throws {
         var seen: Set<PartialKeyPath<Subject>> = [first]
         for keyPath in repeat each rest {
@@ -56,9 +57,6 @@ public struct TransitionStateFields<StateLabel: CaseIterable & Hashable, Subject
             }
         }
 
-        guard !cases.isEmpty else { throw TestDesignError("At least one state is required.") }
-        let domain = Set(cases)
-        guard domain.count == cases.count else { throw TestDesignError("The state domain contains duplicate values.") }
         var defined = Set<StateLabel>()
         for state in states {
             guard domain.contains(state.label) else {
@@ -69,7 +67,7 @@ public struct TransitionStateFields<StateLabel: CaseIterable & Hashable, Subject
             }
             try state.validate(keyPaths: first, repeat each rest)
         }
-        for state in cases where !defined.contains(state) {
+        for state in labels where !defined.contains(state) {
             throw TestDesignError("Missing definition for state '\(state)'.")
         }
         for (index, state) in states.enumerated() {
@@ -85,7 +83,7 @@ public struct TransitionStateFields<StateLabel: CaseIterable & Hashable, Subject
 public struct TransitionStateObservations<StateLabel: Hashable, Subject> {
     let stateLabels: [StateLabel]
     fileprivate let differencesByLabel: [StateLabel: (Subject) -> [String]]
-    let validate: () throws -> Void
+    let validate: (Set<StateLabel>) throws -> Void
 
     func check(_ subject: Subject, matches state: StateLabel, context: @autoclosure () -> String) throws {
         guard let differences = differencesByLabel[state] else {
