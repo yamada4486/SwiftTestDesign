@@ -8,9 +8,9 @@ Two destinations, two shipping services, two membership statuses, and two order 
 
 The verifier generates one test case for each feasible combination of representative column values. Before running the cases, it checks for combinations that have no matching rule or match more than one explicit rule.
 
-Use a type conforming to ``TransitionTable`` when an object's response to an event depends on its current state. Declare the observed fields, choose the initial state, and write `var states: some StateRows` and `var events: some EventColumns` to describe the states and transitions. For every state and event pair, the verifier follows a path from the initial state on a fresh subject, then sends the event and checks the resulting state. An omitted transition expects the subject to stay in its source state.
+Use a type conforming to ``TransitionTable`` when an object's response to an event depends on its current state. Declare the observed fields and pair each test-defined state label with its expected field values in `var states: some StateRows`. Select the starting label with `initialStateLabel` and describe the transitions in `var events: some EventColumns`. For every state and event pair, the verifier follows a path from the initial state on a fresh subject, then sends the event and checks the resulting state. An omitted transition expects the subject to stay in its source state.
 
-Define `columns`, `rows`, and `perform` in a type conforming to ``RuleTable``, then call `await #verifyRules(table)`. In a ``TransitionTable``, implement `initial()` to create a fresh subject and `perform(_:_:)` to send an event, then call `await #verifyTransitions(table)`. Both macros accept synchronous and asynchronous table methods and record one Swift Testing expectation per case at the macro call site.
+Define `columns`, `rows`, and `perform` in a type conforming to ``RuleTable``, then call `await #verifyRules(table)`. In a ``TransitionTable``, provide a fresh subject for each cell through the read-only `initialSubject` property and implement `perform(_:_:)` to send an event. Call `await #verifyTransitions(table)`. Both macros accept synchronous and asynchronous operations and record one Swift Testing expectation per case at the macro call site.
 
 ## Topics
 
@@ -30,6 +30,5 @@ Define `columns`, `rows`, and `perform` in a type conforming to ``RuleTable``, t
 
 - ``TransitionTable``
 - ``TransitionStateFields``
-- ``TransitionStateField``
 - ``TransitionState``
 - ``TransitionEvent``

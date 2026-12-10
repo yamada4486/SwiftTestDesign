@@ -21,20 +21,20 @@ struct TransitionTableTests {
     }
 
     private struct PowerTable<EventID: CaseIterable & Hashable>: TransitionTable {
-        var initialState = Power.on
+        var initialStateLabel = Power.on
         var rules: [TransitionEvent<EventID, Power>] = []
-        let fields = TransitionStateFields(Power.self, TransitionStateField("Power", \Bool.self))
+        let fields = StateFields(\.self)
         var turnOffEvent: EventID?
         var record: (Power, EventID) -> Void = { _, _ in }
 
         var states: some StateRows {
-            TransitionState(.off, false)
-            TransitionState(.on, true)
+            TransitionState(label: .off, false)
+            TransitionState(label: .on, true)
         }
 
         var events: some EventColumns { rules }
 
-        func initial() -> Bool { initialState == .on }
+        var initialSubject: Bool { initialStateLabel == .on }
 
         func perform(_ enabled: inout Bool, _ event: EventID) {
             if event == turnOffEvent { enabled = false }
@@ -66,11 +66,11 @@ struct TransitionTableTests {
         struct Table: TransitionTable {
             typealias EventID = Input
 
-            let initialState = Phase.finished
-            let fields = TransitionStateFields(Phase.self, TransitionStateField("State", \Phase.self))
+            let initialStateLabel = Phase.finished
+            let fields = StateFields(\.self)
 
             var states: some StateRows {
-                for id in Phase.allCases { TransitionState(id, id) }
+                for phase in Phase.allCases { TransitionState(label: phase, phase) }
             }
 
             var events: some EventColumns {
@@ -78,7 +78,7 @@ struct TransitionTableTests {
                 TransitionEvent(.reset, from: RuleMatch.any, to: .any)
             }
 
-            func initial() -> Phase { .finished }
+            var initialSubject: Phase { .finished }
 
             func perform(_ state: inout Phase, _ event: Input) {
                 switch event {
@@ -109,15 +109,15 @@ struct TransitionTableTests {
         final class IdleTable: TransitionTable {
             typealias EventID = Signal
 
-            let initialState = Idle.idle
-            let fields = TransitionStateFields(Idle.self, TransitionStateField("State", \Idle.self))
+            let initialStateLabel = Idle.idle
+            let fields = StateFields(\.self)
 
-            var states: some StateRows { TransitionState(.idle, .idle) }
+            var states: some StateRows { TransitionState(label: .idle, .idle) }
             var events: some EventColumns {}
 
             var sent: [Signal] = []
 
-            func initial() -> Idle { .idle }
+            var initialSubject: Idle { .idle }
 
             func perform(_ subject: inout Idle, _ event: Signal) {
                 sent.append(event)
@@ -141,14 +141,14 @@ struct TransitionTableTests {
         struct SwitchTable: TransitionTable {
             typealias EventID = SwitchPosition
 
-            let initialState = SwitchPosition.off
-            let fields = TransitionStateFields(SwitchPosition.self, TransitionStateField("Position", \SwitchPosition.self))
+            let initialStateLabel = SwitchPosition.off
+            let fields = StateFields(\.self)
             let restoreOrder: () -> Void
             let record: (SwitchPosition, SwitchPosition) -> Void
 
             var states: some StateRows {
-                TransitionState(.off, .off)
-                TransitionState(.on, .on)
+                TransitionState(label: .off, .off)
+                TransitionState(label: .on, .on)
             }
 
             var events: some EventColumns {
@@ -156,7 +156,7 @@ struct TransitionTableTests {
                 TransitionEvent(.off, from: .any, to: .off)
             }
 
-            func initial() -> SwitchPosition {
+            var initialSubject: SwitchPosition {
                 restoreOrder()
                 return .off
             }
@@ -192,7 +192,7 @@ struct TransitionTableTests {
 
     @Test
     func rejectsAnInitialStateOutsideTheDeclaredDomain() {
-        let table = PowerTable<Signal>(initialState: .disconnected)
+        let table = PowerTable<Signal>(initialStateLabel: .disconnected)
         #expect(throws: TestDesignError("Initial state 'disconnected' is outside the state domain.")) {
             try table.validate()
         }
@@ -200,7 +200,7 @@ struct TransitionTableTests {
 
     @Test
     func validatesReachabilityFromTheDeclaredInitialState() {
-        let table = PowerTable<Signal>(initialState: .off, rules: [TransitionEvent(.turnOff, from: .on, to: .off)])
+        let table = PowerTable<Signal>(initialStateLabel: .off, rules: [TransitionEvent(.turnOff, from: .on, to: .off)])
         #expect(throws: TestDesignError("State 'on' is unreachable from the initial state 'off'.")) {
             try table.validate()
         }

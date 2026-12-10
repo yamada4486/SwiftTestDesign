@@ -13,23 +13,20 @@ private let resizableDetents: Set<Detent> = [.medium, .large]
 private struct SheetTable: TransitionTable {
     typealias EventID = SheetEvent
 
-    let initialState = SheetState.viewDetentMedium
-    let fields = TransitionStateFields(
-        SheetState.self,
-        TransitionStateField("isSearching", \Sheet.isSearching),
-        TransitionStateField("selectedDetent", \Sheet.selectedDetent),
-        TransitionStateField("detents", \Sheet.detents)
-    )
+    let initialStateLabel = SheetStateLabel.viewDetentMedium
+    var initialSubject: Sheet { Sheet() }
+
+    let fields = StateFields(\.isSearching, \.selectedDetent, \.detents)
 
     var states: some StateRows {
-        TransitionState(.searching, matching: .value(true), .any, .value(resizableDetents))
-        TransitionState(.viewDetentMedium, false, .medium, resizableDetents)
-        TransitionState(.viewDetentLarge, false, .large, resizableDetents)
-        TransitionState(.editLarge, false, .large, [.large])
+        TransitionState(label: .searching, matching: .value(true), .any, .value(resizableDetents))
+        TransitionState(label: .viewDetentMedium, false, .medium, resizableDetents)
+        TransitionState(label: .viewDetentLarge, false, .large, resizableDetents)
+        TransitionState(label: .editLarge, false, .large, [.large])
     }
 
     var events: some EventColumns {
-        for source in [SheetState.viewDetentMedium, .viewDetentLarge] {
+        for source in [SheetStateLabel.viewDetentMedium, .viewDetentLarge] {
             TransitionEvent(.search, from: source, to: .searching)
             TransitionEvent(.edit, from: source, to: .editLarge)
         }
@@ -37,8 +34,6 @@ private struct SheetTable: TransitionTable {
         TransitionEvent(.requestMedium, from: .viewDetentLarge, to: .viewDetentMedium)
         TransitionEvent(.reset, from: .any, to: .viewDetentMedium)
     }
-
-    func initial() -> Sheet { Sheet() }
 
     func perform(_ sheet: inout Sheet, _ event: SheetEvent) {
         sheet.send(event)
@@ -52,7 +47,7 @@ struct SheetTransitionTests {
     }
 }
 
-private enum SheetState: CaseIterable {
+private enum SheetStateLabel: CaseIterable {
     case searching, viewDetentMedium, viewDetentLarge, editLarge
 }
 

@@ -221,7 +221,7 @@ For a table with just one column, see how a song preview handles tracks lasting 
 
 ## Test a sheet's state transitions
 
-A sheet can show content at medium or large height, search at either height, or edit at large height only. In a `TransitionTable`, each row represents a source state and each case in `EventID.allCases` supplies a column. A cell gives the expected destination. Declare the state observations in `states` and the transitions in `events`.
+A sheet can show content at medium or large height, search at either height, or edit at large height only. The test names these states with `SheetStateLabel`. List the sheet's observed key paths in `fields`, then pair each state label with its expected field values in the same order. Each case in `EventID.allCases` supplies a column, and each cell gives the expected destination label.
 
 ```swift
 import TestDesign
@@ -230,34 +230,27 @@ import Testing
 private struct SheetTable: TransitionTable {
     typealias EventID = SheetEvent
 
-    let initialState = SheetState.viewDetentMedium
-    let fields = TransitionStateFields(
-        SheetState.self,
-        TransitionStateField("isSearching", \Sheet.isSearching),
-        TransitionStateField("selectedDetent", \Sheet.selectedDetent),
-        TransitionStateField("detents", \Sheet.detents)
-    )
+    let initialStateLabel = SheetStateLabel.viewDetentMedium
+    var initialSubject: Sheet { Sheet() }
+
+    let fields = StateFields(\.isSearching, \.selectedDetent, \.detents)
 
     var states: some StateRows {
         let resizableDetents: Set<Detent> = [.medium, .large]
-        TransitionState(.searching, matching: .value(true), .any, .value(resizableDetents))
-        TransitionState(.viewDetentMedium, false, .medium, resizableDetents)
-        TransitionState(.viewDetentLarge, false, .large, resizableDetents)
-        TransitionState(.editLarge, false, .large, [.large])
+        TransitionState(label: .searching, matching: .value(true), .any, .value(resizableDetents))
+        TransitionState(label: .viewDetentMedium, false, .medium, resizableDetents)
+        TransitionState(label: .viewDetentLarge, false, .large, resizableDetents)
+        TransitionState(label: .editLarge, false, .large, [.large])
     }
 
     var events: some EventColumns {
-        for source in [SheetState.viewDetentMedium, .viewDetentLarge] {
+        for source in [SheetStateLabel.viewDetentMedium, .viewDetentLarge] {
             TransitionEvent(.search, from: source, to: .searching)
             TransitionEvent(.edit, from: source, to: .editLarge)
         }
         TransitionEvent(.finishEditing, from: .editLarge, to: .viewDetentLarge)
         TransitionEvent(.requestMedium, from: .viewDetentLarge, to: .viewDetentMedium)
         TransitionEvent(.reset, from: .any, to: .viewDetentMedium)
-    }
-
-    func initial() -> Sheet {
-        Sheet()
     }
 
     func perform(_ sheet: inout Sheet, _ event: SheetEvent) {
@@ -271,7 +264,7 @@ func sheetHandlesEveryEventInEachPresentationState() async {
 }
 ```
 
-This test exercises all 20 state and event pairs. To check a request for medium height while editing, the verifier creates a sheet, checks that it matches `.viewDetentMedium`, sends `.edit`, and checks for `.editLarge`. It then sends `.requestMedium` to that same sheet. Because the table omits this transition, the sheet must still match `.editLarge`.
+The verifier reads `initialSubject` once for each of the 20 state and event pairs. For a class, return a fresh instance from the getter so each pair starts independently. To check a request for medium height while editing, the verifier checks that the sheet matches `.viewDetentMedium`, sends `.edit`, and checks for `.editLarge`. It then sends `.requestMedium` to that same sheet. Because the table omits this transition, the sheet must still match `.editLarge`.
 
 Implement `expect(_:_:_:)` on the table to check the return value from `perform` for a particular source state and event. Always call `await #verifyTransitions(table)`, including when the methods are synchronous. Call `try SheetTable().validate()` to check the declarations and reachability on their own. [State transition guide](Sources/TestDesign/TestDesign.docc/TestingTransitions.md) · [Complete sheet test and fixture](Tests/TestDesignTests/StateTransitions/SheetTransitionTests.swift)
 

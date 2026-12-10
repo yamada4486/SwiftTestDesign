@@ -20,18 +20,18 @@ struct VerifyTransitionsTests {
     private struct SheetTable<Actual>: TransitionTable {
         typealias EventID = Input
 
-        var initialState = Mode.viewing
-        let fields = TransitionStateFields(
-            Mode.self, TransitionStateField("Editing", \Sheet.isEditing), TransitionStateField("Requests", \Sheet.requests)
-        )
+        var initialStateLabel = Mode.viewing
+        let fields = StateFields(\.isEditing, \.requests)
         var additionalEvents: [TransitionEvent<Input, Mode>] = []
 
         var makeSheet: nonisolated(nonsending) () async throws -> Sheet = { Sheet(isEditing: false) }
         let send: nonisolated(nonsending) (inout Sheet, Input) async throws -> Actual
         var check: nonisolated(nonsending) (Actual, Mode, Input) async throws -> Bool = { _, _, _ in true }
 
-        nonisolated(nonsending) func initial() async throws -> Sheet {
-            try await makeSheet()
+        nonisolated(nonsending) var initialSubject: Sheet {
+            get async throws {
+                try await makeSheet()
+            }
         }
 
         nonisolated(nonsending) func perform(_ sheet: inout Sheet, _ event: Input) async throws -> Actual {
@@ -43,8 +43,8 @@ struct VerifyTransitionsTests {
         }
 
         var states: some StateRows {
-            TransitionState(.viewing, matching: .value(false), .any)
-            TransitionState(.editing, matching: .value(true), .any)
+            TransitionState(label: .viewing, matching: .value(false), .any)
+            TransitionState(label: .editing, matching: .value(true), .any)
         }
 
         var events: some EventColumns {
@@ -108,7 +108,7 @@ struct VerifyTransitionsTests {
     func anUnreachableStateStopsVerificationBeforeCreatingAnySubject() async {
         var created = 0
         var sent: [Input] = []
-        let table = SheetTable(initialState: .editing, makeSheet: {
+        let table = SheetTable(initialStateLabel: .editing, makeSheet: {
             created += 1
             return Sheet(isEditing: true)
         }, send: { _, event in sent.append(event) })
@@ -135,7 +135,7 @@ struct VerifyTransitionsTests {
             await #verifyTransitions(table)
         }
         #expect(failures.count == 3)
-        #expect(failures.allSatisfy { $0.contains("expected state 'viewing'. Editing: expected false, observed true.") })
+        #expect(failures.allSatisfy { $0.contains("expected state 'viewing'. \(\Sheet.isEditing): expected false, observed true.") })
         #expect(created == 4)
         #expect(sent == [.edit])
     }
@@ -150,14 +150,14 @@ struct VerifyTransitionsTests {
     private struct JobTable: TransitionTable {
         typealias EventID = JobEvent
 
-        let initialState = Stage.queued
-        let fields = TransitionStateFields(Stage.self, TransitionStateField("Stage", \Job.stage))
+        let initialStateLabel = Stage.queued
+        let fields = StateFields(\.stage)
 
         var makeJob: () -> Job = { Job() }
         let advance: nonisolated(nonsending) (Job) async throws -> Void
         let check: (Stage) -> Void
 
-        func initial() -> Job { makeJob() }
+        var initialSubject: Job { makeJob() }
 
         nonisolated(nonsending) func perform(_ job: inout Job, _ event: JobEvent) async throws {
             try await advance(job)
@@ -169,7 +169,7 @@ struct VerifyTransitionsTests {
         }
 
         var states: some StateRows {
-            for stage in Stage.allCases { TransitionState(stage, stage) }
+            for stage in Stage.allCases { TransitionState(label: stage, stage) }
         }
 
         var events: some EventColumns {
@@ -217,7 +217,7 @@ struct VerifyTransitionsTests {
             await #verifyTransitions(table)
         }
         #expect(failures.count == 3)
-        #expect(failures.allSatisfy { $0.contains("Stage: expected running, observed finished") })
+        #expect(failures.allSatisfy { $0.contains("\(\Job.stage): expected running, observed finished") })
         #expect(sent == [.queued, .queued, .queued])
         #expect(checked.isEmpty)
     }
@@ -241,7 +241,7 @@ struct VerifyTransitionsTests {
         }
         #expect(failures.count == 2)
         #expect(failures.first?.contains("finished × advance → finished: Preparing 'finished' via running × advance") == true)
-        #expect(failures.first?.contains("Stage: expected finished, observed running") == true)
+        #expect(failures.first?.contains("\(\Job.stage): expected finished, observed running") == true)
         #expect(subjects == 3)
         #expect(sent == [.queued, .running, .queued, .queued, .running])
         #expect(checked == [.queued])
@@ -280,7 +280,7 @@ struct VerifyTransitionsTests {
             await #verifyTransitions(table)
         }
         #expect(failures.count == 1)
-        #expect(failures.first?.contains("After viewing × shrink → viewing: expected state 'viewing'. Editing: expected false, observed true.") == true)
+        #expect(failures.first?.contains("After viewing × shrink → viewing: expected state 'viewing'. \(\Sheet.isEditing): expected false, observed true.") == true)
         #expect(checked == [.edit, .edit, .shrink])
     }
 
@@ -342,23 +342,25 @@ struct VerifyTransitionsTests {
             typealias EventID = Input
 
             var calls: [String] = []
-            let initialState = Mode.viewing
-            let fields = TransitionStateFields(Mode.self, TransitionStateField("Editing", \Session.editing))
+            let initialStateLabel = Mode.viewing
+            let fields = StateFields(\.editing)
 
             var states: some StateRows {
-                TransitionState(.viewing, false)
-                TransitionState(.editing, true)
+                TransitionState(label: .viewing, false)
+                TransitionState(label: .editing, true)
             }
 
             var events: some EventColumns {
                 TransitionEvent(.edit, from: .viewing, to: .editing)
             }
 
-            nonisolated(nonsending) func initial() async -> Session {
-                await Task.yield()
-                MainActor.preconditionIsolated()
-                calls.append("make")
-                return Session()
+            nonisolated(nonsending) var initialSubject: Session {
+                get async {
+                    await Task.yield()
+                    MainActor.preconditionIsolated()
+                    calls.append("make")
+                    return Session()
+                }
             }
 
             nonisolated(nonsending) func perform(_ session: inout Session, _ event: Input) async -> Session {

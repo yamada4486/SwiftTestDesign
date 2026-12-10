@@ -5,28 +5,28 @@
 
 struct TransitionMatrix<Table: TransitionTable> {
     typealias Subject = Table.Subject
-    typealias StateID = Table.StateID
+    typealias StateLabel = Table.StateLabel
     typealias EventID = Table.EventID
-    typealias Row = (source: StateID, event: EventID, destination: StateID)
+    typealias Row = (source: StateLabel, event: EventID, destination: StateLabel)
 
-    let states: TransitionStateObservations<StateID, Subject>
-    let initialState: StateID
+    let states: TransitionStateObservations<StateLabel, Subject>
+    let initialStateLabel: StateLabel
     private let events: [EventID]
-    private let rules: [TransitionEvent<EventID, StateID>]
+    private let rules: [TransitionEvent<EventID, StateLabel>]
 
     init(_ table: Table) {
         states = table.fields.observing(Array(table.states))
-        initialState = table.initialState
+        initialStateLabel = table.initialStateLabel
         events = Array(EventID.allCases)
         rules = Array(table.events)
     }
 
-    private func validatedRuleIndices() throws -> [StateID: [EventID: Int]] {
+    private func validatedRuleIndices() throws -> [StateLabel: [EventID: Int]] {
         try states.validate()
-        let stateValues = states.stateValues
-        let stateDomain = Set(stateValues)
-        guard stateDomain.contains(initialState) else {
-            throw TestDesignError("Initial state '\(initialState)' is outside the state domain.")
+        let stateLabels = states.stateLabels
+        let stateDomain = Set(stateLabels)
+        guard stateDomain.contains(initialStateLabel) else {
+            throw TestDesignError("Initial state '\(initialStateLabel)' is outside the state domain.")
         }
         guard !events.isEmpty else {
             throw TestDesignError("A transition table must declare at least one event.")
@@ -38,7 +38,7 @@ struct TransitionMatrix<Table: TransitionTable> {
             }
         }
 
-        var ruleIndices: [StateID: [EventID: Int]] = [:]
+        var ruleIndices: [StateLabel: [EventID: Int]] = [:]
         for (index, rule) in rules.enumerated() {
             guard eventDomain.contains(rule.event) else {
                 throw TestDesignError("Transition R\(index + 1) refers to an undeclared event '\(rule.event)'.")
@@ -46,10 +46,10 @@ struct TransitionMatrix<Table: TransitionTable> {
             guard stateDomain.contains(rule.destination) else {
                 throw TestDesignError("Transition R\(index + 1) refers to an undeclared destination '\(rule.destination)'.")
             }
-            let sources: [StateID]
+            let sources: [StateLabel]
             switch rule.source {
             case .any:
-                sources = stateValues
+                sources = stateLabels
             case let .value(source):
                 guard stateDomain.contains(source) else {
                     throw TestDesignError("Transition R\(index + 1) refers to an undeclared source '\(source)'.")
@@ -67,8 +67,8 @@ struct TransitionMatrix<Table: TransitionTable> {
 
     func verificationPlan() throws -> some Sequence<(cell: Row, preparation: [Row])> {
         let ruleIndices = try validatedRuleIndices()
-        let stateValues = states.stateValues
-        func rows(from source: StateID) -> some Sequence<Row> {
+        let stateLabels = states.stateLabels
+        func rows(from source: StateLabel) -> some Sequence<Row> {
             events.lazy.map { event in
                 let destination = ruleIndices[source]?[event].map { rules[$0].destination } ?? source
                 return (source: source, event: event, destination: destination)
@@ -76,22 +76,22 @@ struct TransitionMatrix<Table: TransitionTable> {
         }
 
         // Breadth-first discovery keeps one incoming step on a shortest path to each state.
-        var predecessors: [StateID: Row] = [:]
-        var queue = [initialState]
+        var predecessors: [StateLabel: Row] = [:]
+        var queue = [initialStateLabel]
         var next = 0
         while next < queue.count {
             let source = queue[next]
             next += 1
-            for row in rows(from: source) where row.destination != initialState && predecessors[row.destination] == nil {
+            for row in rows(from: source) where row.destination != initialStateLabel && predecessors[row.destination] == nil {
                 predecessors[row.destination] = row
                 queue.append(row.destination)
             }
         }
 
-        for state in stateValues where state != initialState && predecessors[state] == nil {
-            throw TestDesignError("State '\(state)' is unreachable from the initial state '\(initialState)'.")
+        for state in stateLabels where state != initialStateLabel && predecessors[state] == nil {
+            throw TestDesignError("State '\(state)' is unreachable from the initial state '\(initialStateLabel)'.")
         }
-        return stateValues.lazy.flatMap { source in
+        return stateLabels.lazy.flatMap { source in
             var path: [Row] = []
             var state = source
             while let step = predecessors[state] {

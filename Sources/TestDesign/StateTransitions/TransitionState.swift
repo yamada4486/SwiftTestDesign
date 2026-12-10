@@ -5,21 +5,21 @@
 //  Created by yamada4486 on 2026/12/05.
 //
 
-/// One logical state and its expected observations in field declaration order.
+/// A table-defined label and the field observations that describe its logical state.
 ///
 /// A row can be shared by subjects whose fields have the same value types.
-public struct TransitionState<StateID, each Value: Equatable> {
-    let id: StateID
+public struct TransitionState<StateLabel, each Value: Equatable> {
+    let label: StateLabel
     private let matches: (repeat RuleMatch<each Value>)
 
-    /// Defines a state using an exact expected value for every field.
-    public init(_ id: StateID, _ values: repeat each Value) {
-        self.init(id, matching: repeat .value(each values))
+    /// Associates the label with exact values in field declaration order.
+    public init(label: StateLabel, _ values: repeat each Value) {
+        self.init(label: label, matching: repeat .value(each values))
     }
 
-    /// Defines a state using exact values and unconstrained fields.
-    public init(_ id: StateID, matching matches: repeat RuleMatch<each Value>) {
-        self.id = id
+    /// Associates the label with exact values and unconstrained fields in declaration order.
+    public init(label: StateLabel, matching matches: repeat RuleMatch<each Value>) {
+        self.label = label
         self.matches = (repeat each matches)
     }
 
@@ -30,21 +30,21 @@ public struct TransitionState<StateID, each Value: Equatable> {
         return true
     }
 
-    func validate<Subject>(fields: repeat TransitionStateField<Subject, each Value>) throws {
-        for (field, match) in repeat (each fields, each matches) {
+    func validate<Subject>(keyPaths: repeat KeyPath<Subject, each Value>) throws {
+        for (keyPath, match) in repeat (each keyPaths, each matches) {
             if case let .value(value) = match, value != value {
-                throw TestDesignError("State '\(id)' expects a value for field '\(field.name)' that does not compare equal to itself.")
+                throw TestDesignError("State '\(label)' expects a value for field '\(keyPath)' that does not compare equal to itself.")
             }
         }
     }
 
-    func differences<Subject>(in subject: Subject, fields: repeat TransitionStateField<Subject, each Value>) -> [String] {
+    func differences<Subject>(in subject: Subject, keyPaths: repeat KeyPath<Subject, each Value>) -> [String] {
         var differences: [String] = []
-        for (field, match) in repeat (each fields, each matches) {
+        for (keyPath, match) in repeat (each keyPaths, each matches) {
             if case let .value(expected) = match {
-                let actual = field.read(subject)
+                let actual = subject[keyPath: keyPath]
                 if expected != actual {
-                    differences.append("\(field.name): expected \(String(describing: expected)), observed \(String(describing: actual))")
+                    differences.append("\(keyPath): expected \(String(describing: expected)), observed \(String(describing: actual))")
                 }
             }
         }

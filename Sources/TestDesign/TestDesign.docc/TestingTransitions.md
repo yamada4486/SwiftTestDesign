@@ -2,15 +2,15 @@
 
 Exercise every state and event pair by sending events from a declared initial state.
 
-## Define the state and event types
+## Define the state labels and events
 
-Consider a sheet with a search flag, a selected height, and a set of allowed heights. Viewing and editing can both display a large sheet. The available heights distinguish those states because only a viewing sheet can shrink to medium. Define the states and events as test-side enums so the verifier can enumerate their cases.
+Consider a sheet with a search flag, a selected height, and a set of allowed heights. Viewing and editing can both display a large sheet. The available heights distinguish those states because only a viewing sheet can shrink to medium. The test defines a `SheetStateLabel` case for each state it distinguishes and a `SheetEvent` case for each event it sends.
 
 ```swift
 import TestDesign
 import Testing
 
-private enum SheetState: CaseIterable {
+private enum SheetStateLabel: CaseIterable {
     case searching, viewDetentMedium, viewDetentLarge, editLarge
 }
 
@@ -48,30 +48,27 @@ private struct Sheet {
 
 ## Declare the states and events
 
-Conform to ``TransitionTable`` and choose the initial state and event type. In `fields`, list the state identifier type and the properties that distinguish the states. In `states`, write one ``TransitionState`` per identifier, with expected values in field order. In `events`, write one ``TransitionEvent`` for each expected change.
+Conform to ``TransitionTable`` and set `initialStateLabel` to the label that each fresh `initialSubject` should match. In `fields`, list the key paths that distinguish the states. Swift infers their root type from `initialSubject`. In `states`, pair each label with the expected field values in key path order using ``TransitionState``. In `events`, write one ``TransitionEvent`` for each expected change.
 
 ```swift
 private struct SheetTable: TransitionTable {
     typealias EventID = SheetEvent
 
-    let initialState = SheetState.viewDetentMedium
-    let fields = TransitionStateFields(
-        SheetState.self,
-        TransitionStateField("isSearching", \Sheet.isSearching),
-        TransitionStateField("selectedDetent", \Sheet.selectedDetent),
-        TransitionStateField("detents", \Sheet.detents)
-    )
+    let initialStateLabel = SheetStateLabel.viewDetentMedium
+    var initialSubject: Sheet { Sheet() }
+
+    let fields = StateFields(\.isSearching, \.selectedDetent, \.detents)
 
     var states: some StateRows {
         let resizableDetents: Set<Detent> = [.medium, .large]
-        TransitionState(.searching, matching: .value(true), .any, .value(resizableDetents))
-        TransitionState(.viewDetentMedium, false, .medium, resizableDetents)
-        TransitionState(.viewDetentLarge, false, .large, resizableDetents)
-        TransitionState(.editLarge, false, .large, [.large])
+        TransitionState(label: .searching, matching: .value(true), .any, .value(resizableDetents))
+        TransitionState(label: .viewDetentMedium, false, .medium, resizableDetents)
+        TransitionState(label: .viewDetentLarge, false, .large, resizableDetents)
+        TransitionState(label: .editLarge, false, .large, [.large])
     }
 
     var events: some EventColumns {
-        for source in [SheetState.viewDetentMedium, .viewDetentLarge] {
+        for source in [SheetStateLabel.viewDetentMedium, .viewDetentLarge] {
             TransitionEvent(.search, from: source, to: .searching)
             TransitionEvent(.edit, from: source, to: .editLarge)
         }
@@ -80,17 +77,15 @@ private struct SheetTable: TransitionTable {
         TransitionEvent(.reset, from: .any, to: .viewDetentMedium)
     }
 
-    func initial() -> Sheet {
-        Sheet()
-    }
-
     func perform(_ sheet: inout Sheet, _ event: SheetEvent) {
         sheet.send(event)
     }
 }
 ```
 
-Each case in `SheetState.allCases` needs one state row. Swift checks the number and types of values against the fields. In the searching state, `matching:` takes a ``RuleMatch`` for each field. `.any` accepts either selected height, and `.value` constrains the other fields. If either viewing state used `.any` for its selected height, an observation could match both viewing states and validation would report their names.
+Each case in `SheetStateLabel.allCases` needs one state row. Swift checks the number and types of values against the fields. In the searching state, `matching:` takes a ``RuleMatch`` for each field. `.any` accepts either selected height, and `.value` constrains the other fields. If either viewing state used `.any` for its selected height, an observation could match both viewing states and validation would report their names.
+
+Key paths can also read computed properties. Here, `\.detents` reads the set of heights the sheet allows in its current mode.
 
 Use a loop for rules shared by several states, as with search and edit in the viewing states. Use `from: .any` to apply reset from every state. Two rules that cover the same cell are ambiguous, even when their destinations agree.
 
@@ -109,7 +104,7 @@ func sheetHandlesEveryEventInEachPresentationState() async {
 
 The verifier first validates the declarations and finds a shortest path from `.viewDetentMedium` to each state in the table. If a declared state is unreachable, the macro records one table failure before creating a sheet or sending an event.
 
-At the start of verification, the four cases in `SheetState.allCases` supply the rows and the five cases in `SheetEvent.allCases` supply the columns. Each cell gives the expected destination for that source state and event. The verifier visits every column of a row before moving to the next row, following `allCases` order on both axes. For each of the 20 cells, it calls `initial()` and checks that the sheet matches `.viewDetentMedium`. For a class, return a fresh instance each time.
+At the start of verification, the four cases in `SheetStateLabel.allCases` supply the rows and the five cases in `SheetEvent.allCases` supply the columns. Each cell gives the expected destination for that source state and event. The verifier visits every column of a row before moving to the next row, following `allCases` order on both axes. For each of the 20 cells, it reads `initialSubject` once and checks that the sheet matches `.viewDetentMedium`. If the subject is a class, the getter must return a fresh instance on each read so changes in one cell cannot affect the next.
 
 For the `.viewDetentLarge × .requestMedium` cell, the shortest path sends `.edit` and then `.finishEditing` through `perform(_:_:)` on the same sheet. The verifier checks for `.editLarge` after the first event and `.viewDetentLarge` after the second. On a mismatch, the macro reports the cell and the step that failed, then begins the next cell with a fresh sheet. Once the sheet reaches the source state, the verifier sends `.requestMedium` and checks for `.viewDetentMedium`.
 
@@ -121,4 +116,4 @@ The table checks one path to each source state. If closing search should restore
 
 ## Reuse a specification
 
-Call ``TransitionTable/validate()`` to check state definitions, rules, and reachability. To exercise the same specification with different implementations, supply their dependencies when constructing the table and use them in `initial()` or `perform(_:_:)`. The table methods can be synchronous, asynchronous, or throwing. An async helper that constructs a non-`Sendable` subject can use `nonisolated(nonsending)` to run on the verifier's actor.
+Call ``TransitionTable/validate()`` to check state definitions, rules, and reachability. To exercise the same specification with different implementations, supply their dependencies when constructing the table and use them in `initialSubject` or `perform(_:_:)`. If creating the subject requires asynchronous work or can fail, `initialSubject` supports a `get async throws` accessor. The `perform` and `expect` methods can also be synchronous, asynchronous, or throwing. An async helper that constructs a non-`Sendable` subject can use `nonisolated(nonsending)` to run on the verifier's actor.
