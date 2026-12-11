@@ -28,40 +28,40 @@ struct StateTests {
         var selection: Int?
     }
 
-    private struct SheetTable<Fields: TransitionStateFieldContent>: TransitionTable
-    where Fields.StateID == SheetMode, Fields.Subject: Editable {
+    private struct SheetTable<Values: TransitionStateValueContent>: TransitionTable
+    where Values.StateID == SheetMode, Values.Subject: Editable {
         typealias EventID = Action
 
         let initialStateID = SheetMode.viewing
-        let values: Fields
-        let states: [Fields.StateRow]
+        let values: Values
+        let states: [Values.StateRow]
 
         var events: some EventColumns { StateTests.editEvent }
 
-        var initialSubject: Fields.Subject { Fields.Subject() }
+        var initialSubject: Values.Subject { Values.Subject() }
 
-        func perform(_ subject: inout Fields.Subject, _ event: Action) {
+        func perform(_ subject: inout Values.Subject, _ event: Action) {
             subject.editing = true
         }
     }
 
-    private let sheetFields = TransitionStateFields<SheetMode, Sheet, Bool, Int?>(\.editing, \.selection)
+    private let sheetValues = TransitionStateValues<SheetMode, Sheet, Bool, Int?>(\.editing, \.selection)
 
     @Test
     func sharesStateRowsAcrossSubjectTypes() throws {
         struct EditingFlag: Editable {
             var editing = false
         }
-        let sheetFields = TransitionStateFields<SheetMode, Sheet, Bool>(\.editing)
-        let flagFields = TransitionStateFields<SheetMode, EditingFlag, Bool>(\.editing)
+        let sheetValues = TransitionStateValues<SheetMode, Sheet, Bool>(\.editing)
+        let flagValues = TransitionStateValues<SheetMode, EditingFlag, Bool>(\.editing)
 
-        try SheetTable(values: sheetFields, states: Self.editingStates).validate()
-        try SheetTable(values: flagFields, states: Self.editingStates).validate()
+        try SheetTable(values: sheetValues, states: Self.editingStates).validate()
+        try SheetTable(values: flagValues, states: Self.editingStates).validate()
     }
 
     @Test
     func acceptsDisjointStatesWithAnUnconstrainedField() throws {
-        let table = SheetTable(values: sheetFields, states: [
+        let table = SheetTable(values: sheetValues, states: [
             TransitionState(id: .viewing, values: false, nil),
             TransitionState(id: .editing, valuesMatching: .value(true), .any),
         ])
@@ -99,7 +99,7 @@ struct StateTests {
 
     @Test
     func rejectsWildcardsWhoseIntersectionMatchesBothStates() {
-        let table = SheetTable(values: sheetFields, states: [
+        let table = SheetTable(values: sheetValues, states: [
             TransitionState(id: .viewing, valuesMatching: .value(false), .any),
             TransitionState(id: .editing, valuesMatching: .any, .value(nil)),
         ])
@@ -111,8 +111,8 @@ struct StateTests {
 
     @Test
     func rejectsDistinctStatesWithTheSameExactValues() {
-        let fields = TransitionStateFields<SheetMode, Sheet, Int?>(\.selection)
-        let table = SheetTable(values: fields, states: [
+        let values = TransitionStateValues<SheetMode, Sheet, Int?>(\.selection)
+        let table = SheetTable(values: values, states: [
             TransitionState(id: .viewing, values: nil),
             TransitionState(id: .editing, values: nil),
         ])
@@ -124,9 +124,9 @@ struct StateTests {
 
     @Test
     func reportsAnOmittedOrRepeatedEnumCase() {
-        let fields = TransitionStateFields<SheetMode, Sheet, Bool>(\.editing)
-        let missing = SheetTable(values: fields, states: [TransitionState(id: .viewing, values: false)])
-        let repeated = SheetTable(values: fields, states: [
+        let values = TransitionStateValues<SheetMode, Sheet, Bool>(\.editing)
+        let missing = SheetTable(values: values, states: [TransitionState(id: .viewing, values: false)])
+        let repeated = SheetTable(values: values, states: [
             TransitionState(id: .viewing, values: false),
             TransitionState(id: .viewing, values: true),
         ])

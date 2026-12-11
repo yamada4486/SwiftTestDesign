@@ -18,7 +18,7 @@ public struct TransitionState<StateID, each Value: Equatable> {
         self.init(id: id, valuesMatching: repeat .value(each values))
     }
 
-    /// Matches each observed value against a ``RuleMatch`` in the table's field declaration order.
+    /// Specifies one ``RuleMatch`` for each key path in the table's `values`, in declaration order.
     public init(id: StateID, valuesMatching matches: repeat RuleMatch<each Value>) {
         self.id = id
         self.matches = (repeat each matches)

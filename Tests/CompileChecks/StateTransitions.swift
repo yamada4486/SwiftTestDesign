@@ -41,17 +41,17 @@ private struct ToggleTable: TransitionTable {
     }
 
     @TransitionRowBuilder<States.Element>
-    var wrongFieldType: some StateRows {
+    var wrongValueType: some StateRows {
         TransitionState(id: .off, values: false, "zero") // expected-error {{cannot convert value of type 'String' to expected argument type 'Int'}}
     }
 
     @TransitionRowBuilder<States.Element>
-    var missingField: some StateRows {
+    var missingValue: some StateRows {
         TransitionState(id: .off, values: false) // expected-error {{missing argument for parameter #2 in call}}
     }
 
     @TransitionRowBuilder<States.Element>
-    var extraField: some StateRows {
+    var extraValue: some StateRows {
         TransitionState(id: .off, values: false, 0, true) // expected-error {{extra argument in call}}
     }
 
@@ -61,11 +61,11 @@ private struct ToggleTable: TransitionTable {
     }
 }
 
-private func checkFieldsAreRequired() {
+private func checkAtLeastOneKeyPathIsRequired() {
     _ = ToggleTable.StateValues<Bool>() // expected-error {{missing argument for parameter #1 in call}}
 }
 
-private func checkFieldRootsMatchTheSubject() {
+private func checkKeyPathRootsMatchTheSubject() {
     _ = ToggleTable.StateValues(\.enabled, \String.count) // expected-error {{cannot convert value of type 'KeyPath<String, Int>' to expected argument type 'KeyPath<Toggle, Int>'}} expected-note {{arguments to generic parameter 'Root'}}
 }
 

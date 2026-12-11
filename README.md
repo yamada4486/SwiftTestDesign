@@ -300,6 +300,7 @@ Implement `expect(_:_:_:)` on the table to check the return value from `perform`
 
 - Rename the table property `initialStateLabel` to `initialStateID`. Update any explicit references to the types `StateLabel` and `InitialStateLabel` to `StateID` and `InitialStateID`, respectively.
 - Rename the table property `fields` to `values` and the `StateFields` type alias to `StateValues`, as in `let values = StateValues(\.isSearching, \.selectedDetent, \.detents)`.
+- If you refer to a transition table’s `Fields` associated type, use `Values`. Replace explicit references to `TransitionStateFields` with `TransitionStateValues` and `TransitionStateFieldContent` with `TransitionStateValueContent`.
 - Change `label:` to `id:` in `TransitionState` declarations. For exact values, add `values:` before the first value, as in `TransitionState(id: .editLarge, values: false, .large, [.large])`. For rows that use `RuleMatch`, rename `matching:` to `valuesMatching:`.
 - Add `id:` to the first argument of each `TransitionEvent`, for example `TransitionEvent(id: .edit, from: .viewDetentMedium, to: .editLarge)`.
 
@@ -320,7 +321,7 @@ Mark the test `async` and await the verification macro for both synchronous and 
 
 - Replace `TransitionTableDefinition`, `TransitionTable(...)`, and `AsyncTransitionTable(...)` with a type conforming to `TransitionTable`. Set `initialStateID` to the ID of the starting row and move the `initial:` factory into the `initialSubject` getter.
 - Move the key paths from `TransitionStates` and `TransitionField` into `values` using `StateValues(\.property, …)`. If a field used a closure to read the subject, expose that observation as a computed property and pass its key path. In `var states: some StateRows`, use `TransitionState(id:values:)` for exact values or `TransitionState(id:valuesMatching:)` for field matches, in key path order.
-- Set `typealias EventID` to your event type and move the `TransitionEvent` declarations into `var events: some EventColumns`. Move the `perform:` closure into `perform(_:_:)` and any `expect:` closure into `expect(_:_:_:)`. Call `await #verifyTransitions(table)`.
+- Set `typealias EventID` to your event type. Move each event rule into `var events: some EventColumns` and add `id:` to its first argument, as in `TransitionEvent(id: .reset, from: .any, to: .viewDetentMedium)`. Move the `perform:` closure into `perform(_:_:)` and any `expect:` closure into `expect(_:_:_:)`. Call `await #verifyTransitions(table)`.
 
 ## Migrating from 0.1.0
 

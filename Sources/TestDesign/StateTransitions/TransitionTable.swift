@@ -51,33 +51,33 @@ public protocol TransitionTableInitialValues {
 extension TransitionTableInitialValues {
     /// Declares the key paths that supply the values for each state row, for example `StateValues(\.isEditing, \.selection)`.
     public typealias StateValues<First: Equatable, each Rest: Equatable> =
-        TransitionStateFields<InitialStateID, InitialSubject, First, repeat each Rest>
+        TransitionStateValues<InitialStateID, InitialSubject, First, repeat each Rest>
 }
 
 /// The state observations and event domain of a transition table.
 public protocol TransitionTableDomain {
-    /// The observable fields that supply the subject, state identifier, and state row types.
-    associatedtype Fields: TransitionStateFieldContent
+    /// The type of the table's `values` declaration, which determines the subject, state identifier, and state row types.
+    associatedtype Values: TransitionStateValueContent
 
     /// The events that define the table's columns, in `allCases` order.
     associatedtype EventID: CaseIterable & Hashable
 
     /// The key paths used to read the subject's values, in the order each state row expects.
-    var values: Fields { get }
+    var values: Values { get }
 
     /// The identifier of the state row that each fresh subject must match.
-    var initialStateID: Fields.StateID { get }
+    var initialStateID: Values.StateID { get }
 }
 
 extension TransitionTableDomain {
-    /// The type observed by this table's fields.
-    public typealias Subject = Fields.Subject
+    /// The subject from which the table reads its observed values.
+    public typealias Subject = Values.Subject
 
     /// The state identifier type shared by the table's state rows and transitions.
-    public typealias StateID = Fields.StateID
+    public typealias StateID = Values.StateID
 
     /// Write `some StateRows` for the result of the table's state declaration.
-    public typealias StateRows = Collection<Fields.StateRow>
+    public typealias StateRows = Collection<Values.StateRow>
 
     /// Write `some EventColumns` to declare the expected transitions in the event columns.
     public typealias EventColumns = Collection<TransitionEvent<EventID, StateID>>
@@ -103,7 +103,7 @@ where InitialSubject == Subject, InitialStateID == StateID {
     associatedtype Actual
 
     /// One row of expected field values for each identifier in `StateID.allCases`.
-    @TransitionRowBuilder<Fields.StateRow> var states: States { get }
+    @TransitionRowBuilder<Values.StateRow> var states: States { get }
 
     /// The rules that specify the expected destination for a source state and event.
     @TransitionRowBuilder<TransitionEvent<EventID, StateID>> var events: Events { get }

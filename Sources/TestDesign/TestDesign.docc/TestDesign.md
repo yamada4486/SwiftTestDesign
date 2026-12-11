@@ -29,7 +29,7 @@ To validate a specification on its own, call `try table.validate()`. Both table 
 ### State transition tables
 
 - ``TransitionTable``
-- ``TransitionStateFields``
+- ``TransitionStateValues``
 - ``TransitionState``
 - ``TransitionEvent``
 - ``verifyTransitions(_:)``

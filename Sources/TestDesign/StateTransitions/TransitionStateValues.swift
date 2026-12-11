@@ -1,25 +1,25 @@
 //
-//  TransitionStateFields.swift
+//  TransitionStateValues.swift
 //  SwiftTestDesign
 //
 
-/// The state field declarations that determine a transition table's subject and state row types.
-public protocol TransitionStateFieldContent {
+/// A declaration of the values a transition table observes on its subject.
+public protocol TransitionStateValueContent {
     /// The identifiers for observable states, in verification order.
     associatedtype StateID: CaseIterable & Hashable
 
-    /// The object or value observed by each field.
+    /// The subject from which the table reads the observed values.
     associatedtype Subject
 
-    /// A state identifier and the expected values for these fields, in order.
+    /// A state identifier and the expected values in declaration order.
     associatedtype StateRow
 
     /// Binds the table's state rows to the observations used during verification.
     func observing(_ rows: [StateRow]) -> TransitionStateObservations<StateID, Subject>
 }
 
-/// The ordered key paths observed by every state row in a transition table.
-public struct TransitionStateFields<StateID: CaseIterable & Hashable, Subject, First: Equatable, each Rest: Equatable>: TransitionStateFieldContent {
+/// The ordered key paths a transition table uses to read values for every state row.
+public struct TransitionStateValues<StateID: CaseIterable & Hashable, Subject, First: Equatable, each Rest: Equatable>: TransitionStateValueContent {
     private let first: KeyPath<Subject, First>
     private let rest: (repeat KeyPath<Subject, each Rest>)
 
@@ -78,7 +78,7 @@ public struct TransitionStateFields<StateID: CaseIterable & Hashable, Subject, F
     }
 }
 
-/// The checks produced by binding a transition table's state rows to its declared state fields.
+/// The checks produced by binding a transition table's state rows to its observed values.
 /// The table uses them during validation and verification.
 public struct TransitionStateObservations<StateID: Hashable, Subject> {
     let stateIDs: [StateID]
