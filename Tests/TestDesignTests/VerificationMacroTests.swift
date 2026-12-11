@@ -81,17 +81,17 @@ private enum SwitchEvent: CaseIterable { case press }
 private struct SwitchTable: TransitionTable {
     typealias EventID = SwitchEvent
 
-    let initialStateLabel = SwitchPosition.off
+    let initialStateID = SwitchPosition.off
     let fields = StateFields(\.self)
     var press: nonisolated(nonsending) (inout Bool) async -> Void = { $0 = true }
 
     var states: some StateRows {
-        TransitionState(label: .off, false)
-        TransitionState(label: .on, true)
+        TransitionState(id: .off, fields: false)
+        TransitionState(id: .on, fields: true)
     }
 
     var events: some EventColumns {
-        TransitionEvent(.press, from: .off, to: .on)
+        TransitionEvent(id: .press, from: .off, to: .on)
     }
 
     var initialSubject: Bool { false }

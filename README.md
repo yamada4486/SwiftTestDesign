@@ -17,6 +17,8 @@ Version 0.3.0 requires Swift 6.4 or later and a minimum deployment target of 26 
 .package(url: "https://github.com/yamada4486/SwiftTestDesign.git", from: "0.3.0")
 ```
 
+To run the state transition example below against `main`, use `branch: "main"` in place of `from: "0.3.0"`.
+
 Add the library product to your test target's dependencies, then import `TestDesign` and `Testing` in your test file.
 
 ```swift
@@ -247,7 +249,7 @@ For a table with just one column, see how a song preview handles tracks lasting 
 
 ## Test a sheet's state transitions
 
-A sheet can show content at medium or large height, search at either height, or edit at large height only. The test names these states with `SheetStateLabel`. List the sheet's observed key paths in `fields`, then pair each state label with its expected field values in the same order. Each case in `EventID.allCases` supplies a column, and each cell gives the expected destination label.
+A sheet can show content at medium or large height, search at either height, or edit at large height only. Each `SheetStateID` case identifies a row. List the sheet's observed key paths in `fields`, then pair each state ID with its expected field values in the same order. Each case in `EventID.allCases` supplies a column, and each cell gives the expected destination state ID.
 
 ```swift
 import TestDesign
@@ -256,27 +258,27 @@ import Testing
 private struct SheetTable: TransitionTable {
     typealias EventID = SheetEvent
 
-    let initialStateLabel = SheetStateLabel.viewDetentMedium
+    let initialStateID = SheetStateID.viewDetentMedium
     var initialSubject: Sheet { Sheet() }
 
     let fields = StateFields(\.isSearching, \.selectedDetent, \.detents)
 
     var states: some StateRows {
         let resizableDetents: Set<Detent> = [.medium, .large]
-        TransitionState(label: .searching, matching: .value(true), .any, .value(resizableDetents))
-        TransitionState(label: .viewDetentMedium, false, .medium, resizableDetents)
-        TransitionState(label: .viewDetentLarge, false, .large, resizableDetents)
-        TransitionState(label: .editLarge, false, .large, [.large])
+        TransitionState(id: .searching, fieldsMatching: .value(true), .any, .value(resizableDetents))
+        TransitionState(id: .viewDetentMedium, fields: false, .medium, resizableDetents)
+        TransitionState(id: .viewDetentLarge, fields: false, .large, resizableDetents)
+        TransitionState(id: .editLarge, fields: false, .large, [.large])
     }
 
     var events: some EventColumns {
-        for source in [SheetStateLabel.viewDetentMedium, .viewDetentLarge] {
-            TransitionEvent(.search, from: source, to: .searching)
-            TransitionEvent(.edit, from: source, to: .editLarge)
+        for source in [SheetStateID.viewDetentMedium, .viewDetentLarge] {
+            TransitionEvent(id: .search, from: source, to: .searching)
+            TransitionEvent(id: .edit, from: source, to: .editLarge)
         }
-        TransitionEvent(.finishEditing, from: .editLarge, to: .viewDetentLarge)
-        TransitionEvent(.requestMedium, from: .viewDetentLarge, to: .viewDetentMedium)
-        TransitionEvent(.reset, from: .any, to: .viewDetentMedium)
+        TransitionEvent(id: .finishEditing, from: .editLarge, to: .viewDetentLarge)
+        TransitionEvent(id: .requestMedium, from: .viewDetentLarge, to: .viewDetentMedium)
+        TransitionEvent(id: .reset, from: .any, to: .viewDetentMedium)
     }
 
     func perform(_ sheet: inout Sheet, _ event: SheetEvent) {
@@ -294,6 +296,12 @@ The verifier reads `initialSubject` once for each of the 20 state and event pair
 
 Implement `expect(_:_:_:)` on the table to check the return value from `perform` for a particular source state and event. Always call `await #verifyTransitions(table)`, including when the methods are synchronous. Call `try SheetTable().validate()` to check the declarations and reachability on their own. [State transition guide](Sources/TestDesign/TestDesign.docc/TestingTransitions.md) · [Complete sheet test and fixture](Tests/TestDesignTests/StateTransitions/SheetTransitionTests.swift)
 
+## Migrating from 0.3.0
+
+- Rename the table property `initialStateLabel` to `initialStateID`. Update any explicit references to the types `StateLabel` and `InitialStateLabel` to `StateID` and `InitialStateID`, respectively.
+- Change `label:` to `id:` in `TransitionState` declarations. For exact values, add `fields:` before the first value, as in `TransitionState(id: .editLarge, fields: false, .large, [.large])`. For rows that use `RuleMatch`, rename `matching:` to `fieldsMatching:`.
+- Add `id:` to the first argument of each `TransitionEvent`, for example `TransitionEvent(id: .edit, from: .viewDetentMedium, to: .editLarge)`.
+
 ## Migrating from 0.2.0
 
 Mark the test `async` and await the verification macro for both synchronous and asynchronous table methods.
@@ -309,8 +317,8 @@ Mark the test `async` and await the verification macro for both synchronous and 
 
 ### State transition tables
 
-- Replace `TransitionTableDefinition`, `TransitionTable(...)`, and `AsyncTransitionTable(...)` with a type conforming to `TransitionTable`. Move the initial state label into `initialStateLabel` and the `initial:` factory into the `initialSubject` getter.
-- Move the key paths from `TransitionStates` and `TransitionField` into `fields` using `StateFields(\.property, …)`. If a field used a closure to read the subject, expose that observation as a computed property and pass its key path. In `var states: some StateRows`, write `TransitionState(label: …)` with the expected values in key path order.
+- Replace `TransitionTableDefinition`, `TransitionTable(...)`, and `AsyncTransitionTable(...)` with a type conforming to `TransitionTable`. Set `initialStateID` to the ID of the starting row and move the `initial:` factory into the `initialSubject` getter.
+- Move the key paths from `TransitionStates` and `TransitionField` into `fields` using `StateFields(\.property, …)`. If a field used a closure to read the subject, expose that observation as a computed property and pass its key path. In `var states: some StateRows`, use `TransitionState(id:fields:)` for exact values or `TransitionState(id:fieldsMatching:)` for field matches, in key path order.
 - Set `typealias EventID` to your event type and move the `TransitionEvent` declarations into `var events: some EventColumns`. Move the `perform:` closure into `perform(_:_:)` and any `expect:` closure into `expect(_:_:_:)`. Call `await #verifyTransitions(table)`.
 
 ## Migrating from 0.1.0

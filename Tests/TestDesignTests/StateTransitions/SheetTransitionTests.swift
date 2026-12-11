@@ -13,26 +13,26 @@ private let resizableDetents: Set<Detent> = [.medium, .large]
 private struct SheetTable: TransitionTable {
     typealias EventID = SheetEvent
 
-    let initialStateLabel = SheetStateLabel.viewDetentMedium
+    let initialStateID = SheetStateID.viewDetentMedium
     var initialSubject: Sheet { Sheet() }
 
     let fields = StateFields(\.isSearching, \.selectedDetent, \.detents)
 
     var states: some StateRows {
-        TransitionState(label: .searching, matching: .value(true), .any, .value(resizableDetents))
-        TransitionState(label: .viewDetentMedium, false, .medium, resizableDetents)
-        TransitionState(label: .viewDetentLarge, false, .large, resizableDetents)
-        TransitionState(label: .editLarge, false, .large, [.large])
+        TransitionState(id: .searching, fieldsMatching: .value(true), .any, .value(resizableDetents))
+        TransitionState(id: .viewDetentMedium, fields: false, .medium, resizableDetents)
+        TransitionState(id: .viewDetentLarge, fields: false, .large, resizableDetents)
+        TransitionState(id: .editLarge, fields: false, .large, [.large])
     }
 
     var events: some EventColumns {
-        for source in [SheetStateLabel.viewDetentMedium, .viewDetentLarge] {
-            TransitionEvent(.search, from: source, to: .searching)
-            TransitionEvent(.edit, from: source, to: .editLarge)
+        for source in [SheetStateID.viewDetentMedium, .viewDetentLarge] {
+            TransitionEvent(id: .search, from: source, to: .searching)
+            TransitionEvent(id: .edit, from: source, to: .editLarge)
         }
-        TransitionEvent(.finishEditing, from: .editLarge, to: .viewDetentLarge)
-        TransitionEvent(.requestMedium, from: .viewDetentLarge, to: .viewDetentMedium)
-        TransitionEvent(.reset, from: .any, to: .viewDetentMedium)
+        TransitionEvent(id: .finishEditing, from: .editLarge, to: .viewDetentLarge)
+        TransitionEvent(id: .requestMedium, from: .viewDetentLarge, to: .viewDetentMedium)
+        TransitionEvent(id: .reset, from: .any, to: .viewDetentMedium)
     }
 
     func perform(_ sheet: inout Sheet, _ event: SheetEvent) {
@@ -47,7 +47,7 @@ struct SheetTransitionTests {
     }
 }
 
-private enum SheetStateLabel: CaseIterable {
+private enum SheetStateID: CaseIterable {
     case searching, viewDetentMedium, viewDetentLarge, editLarge
 }
 

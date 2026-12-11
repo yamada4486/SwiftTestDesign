@@ -17,18 +17,18 @@ private struct Toggle {
 private struct ToggleTable: TransitionTable {
     typealias EventID = Event
 
-    let initialStateLabel = State.off
+    let initialStateID = State.off
     let fields = StateFields(\.enabled, \.count)
 
     var states: some StateRows {
-        TransitionState(label: .off, false, 0)
-        TransitionState(label: .on, matching: .value(true), .any)
-        TransitionState(label: .any, false, 1)
+        TransitionState(id: .off, fields: false, 0)
+        TransitionState(id: .on, fieldsMatching: .value(true), .any)
+        TransitionState(id: .any, fields: false, 1)
     }
 
     var events: some EventColumns {
-        TransitionEvent(.toggle, from: State.any, to: .on)
-        TransitionEvent(.reset, from: RuleMatch.any, to: .off)
+        TransitionEvent(id: .toggle, from: State.any, to: .on)
+        TransitionEvent(id: .reset, from: RuleMatch.any, to: .off)
     }
 
     var initialSubject: Toggle { Toggle() }
@@ -42,22 +42,22 @@ private struct ToggleTable: TransitionTable {
 
     @TransitionRowBuilder<States.Element>
     var wrongFieldType: some StateRows {
-        TransitionState(label: .off, false, "zero") // expected-error {{cannot convert value of type 'String' to expected argument type 'Int'}}
+        TransitionState(id: .off, fields: false, "zero") // expected-error {{cannot convert value of type 'String' to expected argument type 'Int'}}
     }
 
     @TransitionRowBuilder<States.Element>
     var missingField: some StateRows {
-        TransitionState(label: .off, false) // expected-error {{missing argument for parameter #2 in call}}
+        TransitionState(id: .off, fields: false) // expected-error {{missing argument for parameter #2 in call}}
     }
 
     @TransitionRowBuilder<States.Element>
     var extraField: some StateRows {
-        TransitionState(label: .off, false, 0, true) // expected-error {{extra argument in call}}
+        TransitionState(id: .off, fields: false, 0, true) // expected-error {{extra argument in call}}
     }
 
     @TransitionRowBuilder<Events.Element>
     var unknownEvent: some EventColumns {
-        TransitionEvent(.absent, from: .off, to: .on) // expected-error {{type 'Event' has no member 'absent'}}
+        TransitionEvent(id: .absent, from: .off, to: .on) // expected-error {{type 'Event' has no member 'absent'}}
     }
 }
 
@@ -71,20 +71,20 @@ private func checkFieldRootsMatchTheSubject() {
 
 private func checkSendableTransitionDeclarations() {
     func requireSendable<T: Sendable>(_ value: T) {}
-    requireSendable(TransitionState(label: State.on, matching: .value(true), RuleMatch<Int>.any))
-    requireSendable(TransitionEvent(Event.reset, from: RuleMatch.any, to: State.off))
+    requireSendable(TransitionState(id: State.on, fieldsMatching: .value(true), RuleMatch<Int>.any))
+    requireSendable(TransitionEvent(id: Event.reset, from: RuleMatch.any, to: State.off))
 }
 
 private struct DomainWithoutInitialSubject: TransitionTableDomain {
     typealias EventID = Event
 
-    let initialStateLabel = State.off
+    let initialStateID = State.off
     let fields = ToggleTable().fields
 }
 
 private func checkStandaloneStateDefinitionsAreUnavailable() {
     _ = TransitionStates(State.self, observing: \Toggle.enabled) { // expected-error {{cannot find 'TransitionStates' in scope}}
-        TransitionState(label: State.off, false)
+        TransitionState(id: State.off, fields: false)
     }
 }
 
@@ -93,7 +93,7 @@ private struct MissingEventHandler: TransitionTable { // expected-error {{type '
     typealias EventID = Event
     typealias Actual = Void
 
-    let initialStateLabel = State.off
+    let initialStateID = State.off
     let fields = ToggleTable().fields
     var states: some StateRows { ToggleTable().states }
     var events: some EventColumns { ToggleTable().events }
@@ -102,7 +102,7 @@ private struct MissingEventHandler: TransitionTable { // expected-error {{type '
 }
 
 private func checkSourcesCannotBeConstructedDirectly() {
-    _ = TransitionState<State, Bool>(label: .on, true, initial: Toggle(enabled: true)) // expected-error {{extra argument 'initial' in call}}
+    _ = TransitionState<State, Bool>(id: .on, fields: true, initial: Toggle(enabled: true)) // expected-error {{extra argument 'initial' in call}}
 }
 
 private func checkOperationsBelongToTheTable(_ table: ToggleTable) {

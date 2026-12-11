@@ -13,10 +13,10 @@ struct StateTests {
     private enum Action: CaseIterable { case edit }
 
     private static let editingStates = [
-        TransitionState(label: SheetMode.viewing, false),
-        TransitionState(label: .editing, matching: .value(true)),
+        TransitionState(id: SheetMode.viewing, fields: false),
+        TransitionState(id: .editing, fieldsMatching: .value(true)),
     ]
-    private static let editEvent = TransitionEvent(Action.edit, from: SheetMode.viewing, to: .editing)
+    private static let editEvent = TransitionEvent(id: Action.edit, from: SheetMode.viewing, to: .editing)
 
     private protocol Editable {
         init()
@@ -29,10 +29,10 @@ struct StateTests {
     }
 
     private struct SheetTable<Fields: TransitionStateFieldContent>: TransitionTable
-    where Fields.StateLabel == SheetMode, Fields.Subject: Editable {
+    where Fields.StateID == SheetMode, Fields.Subject: Editable {
         typealias EventID = Action
 
-        let initialStateLabel = SheetMode.viewing
+        let initialStateID = SheetMode.viewing
         let fields: Fields
         let states: [Fields.StateRow]
 
@@ -62,8 +62,8 @@ struct StateTests {
     @Test
     func acceptsDisjointStatesWithAnUnconstrainedField() throws {
         let table = SheetTable(fields: sheetFields, states: [
-            TransitionState(label: .viewing, false, nil),
-            TransitionState(label: .editing, matching: .value(true), .any),
+            TransitionState(id: .viewing, fields: false, nil),
+            TransitionState(id: .editing, fieldsMatching: .value(true), .any),
         ])
 
         try table.validate()
@@ -74,16 +74,16 @@ struct StateTests {
         struct Table: TransitionTable {
             typealias EventID = Action
 
-            let initialStateLabel = SheetMode.viewing
+            let initialStateID = SheetMode.viewing
             var initialSubject: [Bool] { [false, false] }
             let fields: StateFields<Bool, Bool>
 
             var states: some StateRows {
-                TransitionState(label: .viewing, false, false)
-                TransitionState(label: .editing, true, false)
+                TransitionState(id: .viewing, fields: false, false)
+                TransitionState(id: .editing, fields: true, false)
             }
 
-            var events: some EventColumns { TransitionEvent(.edit, from: .viewing, to: .editing) }
+            var events: some EventColumns { TransitionEvent(id: .edit, from: .viewing, to: .editing) }
 
             func perform(_ subject: inout [Bool], _ event: Action) { subject[0] = true }
         }
@@ -100,8 +100,8 @@ struct StateTests {
     @Test
     func rejectsWildcardsWhoseIntersectionMatchesBothStates() {
         let table = SheetTable(fields: sheetFields, states: [
-            TransitionState(label: .viewing, matching: .value(false), .any),
-            TransitionState(label: .editing, matching: .any, .value(nil)),
+            TransitionState(id: .viewing, fieldsMatching: .value(false), .any),
+            TransitionState(id: .editing, fieldsMatching: .any, .value(nil)),
         ])
 
         #expect(throws: TestDesignError("States 'viewing' and 'editing' overlap on the observed fields.")) {
@@ -113,8 +113,8 @@ struct StateTests {
     func rejectsDistinctStatesWithTheSameExactValues() {
         let fields = TransitionStateFields<SheetMode, Sheet, Int?>(\.selection)
         let table = SheetTable(fields: fields, states: [
-            TransitionState(label: .viewing, nil),
-            TransitionState(label: .editing, nil),
+            TransitionState(id: .viewing, fields: nil),
+            TransitionState(id: .editing, fields: nil),
         ])
 
         #expect(throws: TestDesignError("States 'viewing' and 'editing' overlap on the observed fields.")) {
@@ -125,10 +125,10 @@ struct StateTests {
     @Test
     func reportsAnOmittedOrRepeatedEnumCase() {
         let fields = TransitionStateFields<SheetMode, Sheet, Bool>(\.editing)
-        let missing = SheetTable(fields: fields, states: [TransitionState(label: .viewing, false)])
+        let missing = SheetTable(fields: fields, states: [TransitionState(id: .viewing, fields: false)])
         let repeated = SheetTable(fields: fields, states: [
-            TransitionState(label: .viewing, false),
-            TransitionState(label: .viewing, true),
+            TransitionState(id: .viewing, fields: false),
+            TransitionState(id: .viewing, fields: true),
         ])
 
         #expect(throws: TestDesignError("Missing definition for state 'editing'.")) { try missing.validate() }

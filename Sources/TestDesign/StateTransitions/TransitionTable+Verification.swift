@@ -61,7 +61,7 @@ private extension TransitionMatrix {
     }
 
     func checkInitial(_ subject: Subject, for cell: Row) throws {
-        try states.check(subject, matches: initialStateLabel, context: "Initial subject for state '\(cell.source)' and event '\(cell.event)'")
+        try states.check(subject, matches: initialStateID, context: "Initial subject for state '\(cell.source)' and event '\(cell.event)'")
     }
 
     func checkPreparation(_ subject: Subject, after step: Row, for cell: Row) throws {

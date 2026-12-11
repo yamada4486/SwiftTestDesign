@@ -20,7 +20,7 @@ struct VerifyTransitionsTests {
     private struct SheetTable<Actual>: TransitionTable {
         typealias EventID = Input
 
-        var initialStateLabel = Mode.viewing
+        var initialStateID = Mode.viewing
         let fields = StateFields(\.isEditing, \.requests)
         var additionalEvents: [TransitionEvent<Input, Mode>] = []
 
@@ -43,12 +43,12 @@ struct VerifyTransitionsTests {
         }
 
         var states: some StateRows {
-            TransitionState(label: .viewing, matching: .value(false), .any)
-            TransitionState(label: .editing, matching: .value(true), .any)
+            TransitionState(id: .viewing, fieldsMatching: .value(false), .any)
+            TransitionState(id: .editing, fieldsMatching: .value(true), .any)
         }
 
         var events: some EventColumns {
-            TransitionEvent(.edit, from: .viewing, to: .editing)
+            TransitionEvent(id: .edit, from: .viewing, to: .editing)
             additionalEvents
         }
     }
@@ -90,8 +90,8 @@ struct VerifyTransitionsTests {
         var prepared = 0
         var performed = 0
         let table = SheetTable(additionalEvents: [
-            TransitionEvent(.shrink, from: .editing, to: .viewing),
-            TransitionEvent(.shrink, from: .editing, to: .editing),
+            TransitionEvent(id: .shrink, from: .editing, to: .viewing),
+            TransitionEvent(id: .shrink, from: .editing, to: .editing),
         ], makeSheet: {
             prepared += 1
             return Sheet(isEditing: false)
@@ -108,7 +108,7 @@ struct VerifyTransitionsTests {
     func anUnreachableStateStopsVerificationBeforeCreatingAnySubject() async {
         var created = 0
         var sent: [Input] = []
-        let table = SheetTable(initialStateLabel: .editing, makeSheet: {
+        let table = SheetTable(initialStateID: .editing, makeSheet: {
             created += 1
             return Sheet(isEditing: true)
         }, send: { _, event in sent.append(event) })
@@ -171,7 +171,7 @@ struct VerifyTransitionsTests {
     private struct JobTable: TransitionTable {
         typealias EventID = JobEvent
 
-        let initialStateLabel = Stage.queued
+        let initialStateID = Stage.queued
         let fields = StateFields(\.stage)
 
         var makeJob: () -> Job = { Job() }
@@ -190,12 +190,12 @@ struct VerifyTransitionsTests {
         }
 
         var states: some StateRows {
-            for stage in Stage.allCases { TransitionState(label: stage, stage) }
+            for stage in Stage.allCases { TransitionState(id: stage, fields: stage) }
         }
 
         var events: some EventColumns {
-            TransitionEvent(.advance, from: .queued, to: .running)
-            TransitionEvent(.advance, from: .running, to: .finished)
+            TransitionEvent(id: .advance, from: .queued, to: .running)
+            TransitionEvent(id: .advance, from: .running, to: .finished)
         }
     }
 
@@ -364,16 +364,16 @@ struct VerifyTransitionsTests {
             typealias EventID = Input
 
             var calls: [String] = []
-            let initialStateLabel = Mode.viewing
+            let initialStateID = Mode.viewing
             let fields = StateFields(\.editing)
 
             var states: some StateRows {
-                TransitionState(label: .viewing, false)
-                TransitionState(label: .editing, true)
+                TransitionState(id: .viewing, fields: false)
+                TransitionState(id: .editing, fields: true)
             }
 
             var events: some EventColumns {
-                TransitionEvent(.edit, from: .viewing, to: .editing)
+                TransitionEvent(id: .edit, from: .viewing, to: .editing)
             }
 
             nonisolated(nonsending) var initialSubject: Session {
