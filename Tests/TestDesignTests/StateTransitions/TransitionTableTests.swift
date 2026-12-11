@@ -23,13 +23,13 @@ struct TransitionTableTests {
     private struct PowerTable<EventID: CaseIterable & Hashable>: TransitionTable {
         var initialStateID = Power.on
         var rules: [TransitionEvent<EventID, Power>] = []
-        let fields = StateFields(\.self)
+        let values = StateValues(\.self)
         var turnOffEvent: EventID?
         var record: (Power, EventID) -> Void = { _, _ in }
 
         var states: some StateRows {
-            TransitionState(id: .off, fields: false)
-            TransitionState(id: .on, fields: true)
+            TransitionState(id: .off, values: false)
+            TransitionState(id: .on, values: true)
         }
 
         var events: some EventColumns { rules }
@@ -67,10 +67,10 @@ struct TransitionTableTests {
             typealias EventID = Input
 
             let initialStateID = Phase.finished
-            let fields = StateFields(\.self)
+            let values = StateValues(\.self)
 
             var states: some StateRows {
-                for phase in Phase.allCases { TransitionState(id: phase, fields: phase) }
+                for phase in Phase.allCases { TransitionState(id: phase, values: phase) }
             }
 
             var events: some EventColumns {
@@ -110,9 +110,9 @@ struct TransitionTableTests {
             typealias EventID = Signal
 
             let initialStateID = Idle.idle
-            let fields = StateFields(\.self)
+            let values = StateValues(\.self)
 
-            var states: some StateRows { TransitionState(id: .idle, fields: .idle) }
+            var states: some StateRows { TransitionState(id: .idle, values: .idle) }
             var events: some EventColumns {}
 
             var sent: [Signal] = []
@@ -142,13 +142,13 @@ struct TransitionTableTests {
             typealias EventID = SwitchPosition
 
             let initialStateID = SwitchPosition.off
-            let fields = StateFields(\.self)
+            let values = StateValues(\.self)
             let restoreOrder: () -> Void
             let record: (SwitchPosition, SwitchPosition) -> Void
 
             var states: some StateRows {
-                TransitionState(id: .off, fields: .off)
-                TransitionState(id: .on, fields: .on)
+                TransitionState(id: .off, values: .off)
+                TransitionState(id: .on, values: .on)
             }
 
             var events: some EventColumns {
@@ -250,9 +250,9 @@ struct TransitionTableTests {
             typealias EventID = Signal
 
             let initialStateID = Identifier(value: .nan)
-            let fields = StateFields(\.self)
+            let values = StateValues(\.self)
             var initialSubject: Bool { false }
-            var states: some StateRows { TransitionState(id: initialStateID, fields: false) }
+            var states: some StateRows { TransitionState(id: initialStateID, values: false) }
             var events: some EventColumns {}
             func perform(_ subject: inout Bool, _ event: Signal) {}
         }

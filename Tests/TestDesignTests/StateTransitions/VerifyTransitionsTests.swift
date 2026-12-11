@@ -21,7 +21,7 @@ struct VerifyTransitionsTests {
         typealias EventID = Input
 
         var initialStateID = Mode.viewing
-        let fields = StateFields(\.isEditing, \.requests)
+        let values = StateValues(\.isEditing, \.requests)
         var additionalEvents: [TransitionEvent<Input, Mode>] = []
 
         var makeSheet: nonisolated(nonsending) () async throws -> Sheet = { Sheet(isEditing: false) }
@@ -43,8 +43,8 @@ struct VerifyTransitionsTests {
         }
 
         var states: some StateRows {
-            TransitionState(id: .viewing, fieldsMatching: .value(false), .any)
-            TransitionState(id: .editing, fieldsMatching: .value(true), .any)
+            TransitionState(id: .viewing, valuesMatching: .value(false), .any)
+            TransitionState(id: .editing, valuesMatching: .value(true), .any)
         }
 
         var events: some EventColumns {
@@ -172,7 +172,7 @@ struct VerifyTransitionsTests {
         typealias EventID = JobEvent
 
         let initialStateID = Stage.queued
-        let fields = StateFields(\.stage)
+        let values = StateValues(\.stage)
 
         var makeJob: () -> Job = { Job() }
         let advance: nonisolated(nonsending) (Job) async throws -> Void
@@ -190,7 +190,7 @@ struct VerifyTransitionsTests {
         }
 
         var states: some StateRows {
-            for stage in Stage.allCases { TransitionState(id: stage, fields: stage) }
+            for stage in Stage.allCases { TransitionState(id: stage, values: stage) }
         }
 
         var events: some EventColumns {
@@ -365,11 +365,11 @@ struct VerifyTransitionsTests {
 
             var calls: [String] = []
             let initialStateID = Mode.viewing
-            let fields = StateFields(\.editing)
+            let values = StateValues(\.editing)
 
             var states: some StateRows {
-                TransitionState(id: .viewing, fields: false)
-                TransitionState(id: .editing, fields: true)
+                TransitionState(id: .viewing, values: false)
+                TransitionState(id: .editing, values: true)
             }
 
             var events: some EventColumns {

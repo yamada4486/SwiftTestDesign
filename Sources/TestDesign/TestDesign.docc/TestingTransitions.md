@@ -48,7 +48,7 @@ private struct Sheet {
 
 ## Declare the states and events
 
-Conform to ``TransitionTable`` and set `initialStateID` to the ID of the row that each fresh `initialSubject` should match. In `fields`, list the key paths that distinguish the states. Swift infers their root type from `initialSubject`. In `states`, pair each state ID with its expected field values in key path order using ``TransitionState``. In `events`, write one ``TransitionEvent`` for each expected change.
+Conform to ``TransitionTable`` and set `initialStateID` to the ID of the row that each fresh `initialSubject` should match. In the `values` property, list the key paths the verifier reads from the subject. Swift infers their root type from `initialSubject`. In `states`, pair each state ID with its expected field values in key path order using ``TransitionState``. In `events`, write one ``TransitionEvent`` for each expected change.
 
 ```swift
 private struct SheetTable: TransitionTable {
@@ -57,14 +57,14 @@ private struct SheetTable: TransitionTable {
     let initialStateID = SheetStateID.viewDetentMedium
     var initialSubject: Sheet { Sheet() }
 
-    let fields = StateFields(\.isSearching, \.selectedDetent, \.detents)
+    let values = StateValues(\.isSearching, \.selectedDetent, \.detents)
 
     var states: some StateRows {
         let resizableDetents: Set<Detent> = [.medium, .large]
-        TransitionState(id: .searching, fieldsMatching: .value(true), .any, .value(resizableDetents))
-        TransitionState(id: .viewDetentMedium, fields: false, .medium, resizableDetents)
-        TransitionState(id: .viewDetentLarge, fields: false, .large, resizableDetents)
-        TransitionState(id: .editLarge, fields: false, .large, [.large])
+        TransitionState(id: .searching, valuesMatching: .value(true), .any, .value(resizableDetents))
+        TransitionState(id: .viewDetentMedium, values: false, .medium, resizableDetents)
+        TransitionState(id: .viewDetentLarge, values: false, .large, resizableDetents)
+        TransitionState(id: .editLarge, values: false, .large, [.large])
     }
 
     var events: some EventColumns {
@@ -83,7 +83,7 @@ private struct SheetTable: TransitionTable {
 }
 ```
 
-Each case in `SheetStateID.allCases` needs one state row. For the viewing and editing states, `fields:` takes the exact values in key path order. Swift checks their number and types against the declared fields. In the searching state, `fieldsMatching:` takes a ``RuleMatch`` for each field. `.any` accepts either selected height, and `.value` constrains the other fields. If either viewing state used `.any` for its selected height, an observation could match both viewing states and validation would report both state IDs.
+Each case in `SheetStateID.allCases` needs one state row. For the viewing and editing states, `values:` takes the exact values in key path order. Swift checks the number and type of the expected values against those key paths. In the searching state, `valuesMatching:` takes a ``RuleMatch`` for each field. `.any` accepts either selected height, and `.value` constrains the other fields. If either viewing state used `.any` for its selected height, an observation could match both viewing states and validation would report both state IDs.
 
 Key paths can also read computed properties. Here, `\.detents` reads the set of heights the sheet allows in its current mode.
 

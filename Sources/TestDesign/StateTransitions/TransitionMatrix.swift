@@ -15,7 +15,7 @@ struct TransitionMatrix<Table: TransitionTable> {
     private let rules: [TransitionEvent<EventID, StateID>]
 
     init(_ table: Table) {
-        states = table.fields.observing(Array(table.states))
+        states = table.values.observing(Array(table.states))
         initialStateID = table.initialStateID
         events = Array(EventID.allCases)
         rules = Array(table.events)

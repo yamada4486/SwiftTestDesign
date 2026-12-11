@@ -16,13 +16,13 @@ private struct SheetTable: TransitionTable {
     let initialStateID = SheetStateID.viewDetentMedium
     var initialSubject: Sheet { Sheet() }
 
-    let fields = StateFields(\.isSearching, \.selectedDetent, \.detents)
+    let values = StateValues(\.isSearching, \.selectedDetent, \.detents)
 
     var states: some StateRows {
-        TransitionState(id: .searching, fieldsMatching: .value(true), .any, .value(resizableDetents))
-        TransitionState(id: .viewDetentMedium, fields: false, .medium, resizableDetents)
-        TransitionState(id: .viewDetentLarge, fields: false, .large, resizableDetents)
-        TransitionState(id: .editLarge, fields: false, .large, [.large])
+        TransitionState(id: .searching, valuesMatching: .value(true), .any, .value(resizableDetents))
+        TransitionState(id: .viewDetentMedium, values: false, .medium, resizableDetents)
+        TransitionState(id: .viewDetentLarge, values: false, .large, resizableDetents)
+        TransitionState(id: .editLarge, values: false, .large, [.large])
     }
 
     var events: some EventColumns {

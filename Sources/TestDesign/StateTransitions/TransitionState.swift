@@ -13,13 +13,13 @@ public struct TransitionState<StateID, each Value: Equatable> {
     let id: StateID
     private let matches: (repeat RuleMatch<each Value>)
 
-    /// Defines a state with an exact value for each key path in the table's `fields`, in declaration order.
-    public init(id: StateID, fields values: repeat each Value) {
-        self.init(id: id, fieldsMatching: repeat .value(each values))
+    /// Supplies an exact expected value for each key path in the table's `values`, in declaration order.
+    public init(id: StateID, values: repeat each Value) {
+        self.init(id: id, valuesMatching: repeat .value(each values))
     }
 
-    /// Defines a state with one ``RuleMatch`` per key path in the table's `fields`, in declaration order.
-    public init(id: StateID, fieldsMatching matches: repeat RuleMatch<each Value>) {
+    /// Matches each observed value against a ``RuleMatch`` in the table's field declaration order.
+    public init(id: StateID, valuesMatching matches: repeat RuleMatch<each Value>) {
         self.id = id
         self.matches = (repeat each matches)
     }

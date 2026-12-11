@@ -49,8 +49,8 @@ public protocol TransitionTableInitialValues {
 }
 
 extension TransitionTableInitialValues {
-    /// Declares the key paths in the order of the values in each state row, for example `StateFields(\.isEditing, \.selection)`.
-    public typealias StateFields<First: Equatable, each Rest: Equatable> =
+    /// Declares the key paths that supply the values for each state row, for example `StateValues(\.isEditing, \.selection)`.
+    public typealias StateValues<First: Equatable, each Rest: Equatable> =
         TransitionStateFields<InitialStateID, InitialSubject, First, repeat each Rest>
 }
 
@@ -62,8 +62,8 @@ public protocol TransitionTableDomain {
     /// The events that define the table's columns, in `allCases` order.
     associatedtype EventID: CaseIterable & Hashable
 
-    /// The key paths shared by every state, in the order of the values in each state row.
-    var fields: Fields { get }
+    /// The key paths used to read the subject's values, in the order each state row expects.
+    var values: Fields { get }
 
     /// The identifier of the state row that each fresh subject must match.
     var initialStateID: Fields.StateID { get }
@@ -85,7 +85,7 @@ extension TransitionTableDomain {
 
 /// A finite specification of how a subject's state changes in response to each event.
 ///
-/// Declare the observations in `fields`, one ``TransitionState`` per state identifier in `states`,
+/// Declare the observed key paths in `values`, one ``TransitionState`` per state identifier in `states`,
 /// and a ``TransitionEvent`` for each explicit transition in `events`. Each validation
 /// or verification reads these declarations once and captures both domains in `allCases` order.
 /// An omitted state and event pair sends the event and expects the source state again.

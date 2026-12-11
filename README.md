@@ -249,7 +249,7 @@ For a table with just one column, see how a song preview handles tracks lasting 
 
 ## Test a sheet's state transitions
 
-A sheet can show content at medium or large height, search at either height, or edit at large height only. Each `SheetStateID` case identifies a row. List the sheet's observed key paths in `fields`, then pair each state ID with its expected field values in the same order. Each case in `EventID.allCases` supplies a column, and each cell gives the expected destination state ID.
+A sheet can show content at medium or large height, search at either height, or edit at large height only. Each `SheetStateID` case identifies a row. The table’s `values` property lists the key paths to read from the sheet. Each state row gives the expected values in that same order. Each case in `EventID.allCases` supplies a column, and each cell gives the expected destination state ID.
 
 ```swift
 import TestDesign
@@ -261,14 +261,14 @@ private struct SheetTable: TransitionTable {
     let initialStateID = SheetStateID.viewDetentMedium
     var initialSubject: Sheet { Sheet() }
 
-    let fields = StateFields(\.isSearching, \.selectedDetent, \.detents)
+    let values = StateValues(\.isSearching, \.selectedDetent, \.detents)
 
     var states: some StateRows {
         let resizableDetents: Set<Detent> = [.medium, .large]
-        TransitionState(id: .searching, fieldsMatching: .value(true), .any, .value(resizableDetents))
-        TransitionState(id: .viewDetentMedium, fields: false, .medium, resizableDetents)
-        TransitionState(id: .viewDetentLarge, fields: false, .large, resizableDetents)
-        TransitionState(id: .editLarge, fields: false, .large, [.large])
+        TransitionState(id: .searching, valuesMatching: .value(true), .any, .value(resizableDetents))
+        TransitionState(id: .viewDetentMedium, values: false, .medium, resizableDetents)
+        TransitionState(id: .viewDetentLarge, values: false, .large, resizableDetents)
+        TransitionState(id: .editLarge, values: false, .large, [.large])
     }
 
     var events: some EventColumns {
@@ -299,7 +299,8 @@ Implement `expect(_:_:_:)` on the table to check the return value from `perform`
 ## Migrating from 0.3.0
 
 - Rename the table property `initialStateLabel` to `initialStateID`. Update any explicit references to the types `StateLabel` and `InitialStateLabel` to `StateID` and `InitialStateID`, respectively.
-- Change `label:` to `id:` in `TransitionState` declarations. For exact values, add `fields:` before the first value, as in `TransitionState(id: .editLarge, fields: false, .large, [.large])`. For rows that use `RuleMatch`, rename `matching:` to `fieldsMatching:`.
+- Rename the table property `fields` to `values` and the `StateFields` type alias to `StateValues`, as in `let values = StateValues(\.isSearching, \.selectedDetent, \.detents)`.
+- Change `label:` to `id:` in `TransitionState` declarations. For exact values, add `values:` before the first value, as in `TransitionState(id: .editLarge, values: false, .large, [.large])`. For rows that use `RuleMatch`, rename `matching:` to `valuesMatching:`.
 - Add `id:` to the first argument of each `TransitionEvent`, for example `TransitionEvent(id: .edit, from: .viewDetentMedium, to: .editLarge)`.
 
 ## Migrating from 0.2.0
@@ -318,7 +319,7 @@ Mark the test `async` and await the verification macro for both synchronous and 
 ### State transition tables
 
 - Replace `TransitionTableDefinition`, `TransitionTable(...)`, and `AsyncTransitionTable(...)` with a type conforming to `TransitionTable`. Set `initialStateID` to the ID of the starting row and move the `initial:` factory into the `initialSubject` getter.
-- Move the key paths from `TransitionStates` and `TransitionField` into `fields` using `StateFields(\.property, …)`. If a field used a closure to read the subject, expose that observation as a computed property and pass its key path. In `var states: some StateRows`, use `TransitionState(id:fields:)` for exact values or `TransitionState(id:fieldsMatching:)` for field matches, in key path order.
+- Move the key paths from `TransitionStates` and `TransitionField` into `values` using `StateValues(\.property, …)`. If a field used a closure to read the subject, expose that observation as a computed property and pass its key path. In `var states: some StateRows`, use `TransitionState(id:values:)` for exact values or `TransitionState(id:valuesMatching:)` for field matches, in key path order.
 - Set `typealias EventID` to your event type and move the `TransitionEvent` declarations into `var events: some EventColumns`. Move the `perform:` closure into `perform(_:_:)` and any `expect:` closure into `expect(_:_:_:)`. Call `await #verifyTransitions(table)`.
 
 ## Migrating from 0.1.0

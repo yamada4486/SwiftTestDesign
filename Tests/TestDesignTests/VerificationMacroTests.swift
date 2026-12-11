@@ -82,12 +82,12 @@ private struct SwitchTable: TransitionTable {
     typealias EventID = SwitchEvent
 
     let initialStateID = SwitchPosition.off
-    let fields = StateFields(\.self)
+    let values = StateValues(\.self)
     var press: nonisolated(nonsending) (inout Bool) async -> Void = { $0 = true }
 
     var states: some StateRows {
-        TransitionState(id: .off, fields: false)
-        TransitionState(id: .on, fields: true)
+        TransitionState(id: .off, values: false)
+        TransitionState(id: .on, values: true)
     }
 
     var events: some EventColumns {
