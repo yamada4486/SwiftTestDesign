@@ -154,22 +154,22 @@ Keep the same `Order` and declare a type conforming to ``RuleTable``. Declare on
 import TestDesign
 
 private struct ShippingFeeTable: RuleTable {
-    typealias Fields = (Destination, Service, RuleMatch<Bool>, RuleMatch<Bool>)
+    typealias Fields = (Destination, Service, Bool, Bool)
 
     var columns: some RuleColumns {
         RuleColumn("Destination", values: Destination.allCases)
         RuleColumn("Service", values: Service.allCases)
-        RuleColumn("Member", values: [true, false]).allowingWildcard()
-        RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99).allowingWildcard()
+        RuleColumn("Member", values: [true, false])
+        RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99)
     }
 
     var rows: some RuleRows {
-        RuleRow(.domestic, .standard, true, .any, action: 0)
-        RuleRow(.domestic, .standard, false, true, action: 0)
-        RuleRow(.domestic, .standard, false, false, action: 5)
-        RuleRow(.domestic, .express, .any, .any, action: 10)
-        RuleRow(.international, .standard, .any, .any, action: 15)
-        RuleRow(.international, .express, .any, .any, action: 25)
+        RuleRow(valuesMatching: .value(.domestic), .value(.standard), .value(true), .any, action: 0)
+        RuleRow(values: .domestic, .standard, false, true, action: 0)
+        RuleRow(values: .domestic, .standard, false, false, action: 5)
+        RuleRow(valuesMatching: .value(.domestic), .value(.express), .any, .any, action: 10)
+        RuleRow(valuesMatching: .value(.international), .value(.standard), .any, .any, action: 15)
+        RuleRow(valuesMatching: .value(.international), .value(.express), .any, .any, action: 25)
     }
 
     func perform(_ inputs: (Destination, Service, Bool, Decimal)) -> Order {
@@ -188,13 +188,28 @@ func ordersHaveTheExpectedShippingFees() async {
 }
 ```
 
-`Fields` defaults to the input type of `perform`. Declare it explicitly when a column maps a row value to a different input type or accepts wildcards. Here the last column accepts `true`, `false`, and `.any` in rows and passes a representative `Decimal` to `perform`. A true match selects the `yes:` value ($30). The last row covers all four international express orders.
+Use `values:` to match one exact combination. With `valuesMatching:`, supply a ``RuleMatch`` for each column. Use `.value(...)` for an exact match and `.any` to match every declared value in that column. The first row accepts either subtotal for members. The last row accepts both membership statuses and both subtotals, covering all four international express orders.
+
+For an optional column, use `nil` with `values:` or `.value(nil)` with `valuesMatching:` to match only the missing value. A wildcard matches every declared value, including `nil`.
+
+`Fields` defaults to the input type of `perform`. Declare it explicitly when a column maps a value to a different input type. Here the last column maps `true` and `false` to representative `Decimal` amounts of $30 and $29.99. Its type in `Fields` stays `Bool` even when a row uses `.any`.
 
 The row builder accepts individual rules, collections of rules, and `for` loops in declaration order. To group the domestic shipping rules in a separate property, declare `@RuleTableRowBuilder<Self> var domesticRows: some RuleRows` on the table. Include `domesticRows` on its own line in `rows` alongside the international shipping rules.
 
-For an optional column, `nil` matches the missing value. In a wildcard-enabled optional column, use `.value(nil)` for an exact match and `.any` for every declared value, including `nil`.
-
 Verification checks coverage and overlaps before creating any orders. It then calls `perform` and `expect` for each of the 16 cases. Here `expect` compares an order's fee with the amount in its row. A failed comparison or thrown error reports the case at the macro invocation and verification continues with the next case.
+
+### Shorten repeated enum matches
+
+If several rows repeat the same enum matches, you can give them names in a constrained extension of ``RuleMatch``.
+
+```swift
+private extension RuleMatch where Value == Destination {
+    static var domestic: Self { .value(.domestic) }
+    static var international: Self { .value(.international) }
+}
+```
+
+With this extension in the test file, the last row can read `RuleRow(valuesMatching: .international, .value(.express), .any, .any, action: 25)`.
 
 ### Return the shipping fee directly
 
@@ -222,7 +237,7 @@ private struct BookingTable: RuleTable {
     }
 
     var rows: some RuleRows {
-        RuleRow(1, 2, action: false)
+        RuleRow(values: 1, 2, action: false)
         RuleRow.otherwise(true)
     }
 
@@ -249,8 +264,8 @@ private struct SideLengthTable: RuleTable {
     }
 
     var rows: some RuleRows {
-        RuleRow(2.0, action: 1.41)
-        RuleRow(9.0, action: 3.00)
+        RuleRow(values: 2.0, action: 1.41)
+        RuleRow(values: 9.0, action: 3.00)
     }
 
     func perform(_ area: Double) -> Double {
@@ -289,8 +304,8 @@ private struct CatalogSearchTable: RuleTable {
     }
 
     var rows: some RuleRows {
-        RuleRow("Swift", action: 2)
-        RuleRow("SQL", action: 1)
+        RuleRow(values: "Swift", action: 2)
+        RuleRow(values: "SQL", action: 1)
         RuleRow.otherwise(0)
     }
 
@@ -312,6 +327,8 @@ func catalogSearchReturnsTheExpectedNumberOfTitles() async {
 ## Diagnose gaps and overlaps
 
 `await #verifyRules(table)` validates the table before running any cases. To check the declarations on their own, call ``RuleTable/validate()``. For example, `try ShippingFeeTable().validate()` checks all 16 combinations without calling `perform` or `expect`. Invalid declarations throw a ``TestDesignError``.
+
+You can use either `values:` or `valuesMatching:` with `action:`, `infeasibleBecause:`, and `unresolvedBecause:`.
 
 - Omit the fallback when the policy has no default outcome. If a combination is missing a rule, ``TestDesignError`` identifies the condition values. If several explicit rules match, the error identifies the overlapping rules.
 - Document an impossible combination with `infeasibleBecause:` and explain what prevents it. When generating cases from columns, the verifier skips that combination.

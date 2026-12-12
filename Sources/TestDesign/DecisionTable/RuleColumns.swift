@@ -17,7 +17,7 @@ public protocol RuleColumnContent<Table> {
 /// The ordered condition domains, row matching, and representative inputs for a table.
 public struct RuleTableColumns<Table: RuleTableOperation>: RuleColumnContent, Sendable {
     let domains: [any RuleColumnDomain]
-    let pattern: @Sendable (Table.Fields?, _ ruleName: String) throws -> [Int?]
+    let pattern: @Sendable (any RuleRowContent<Table.Fields, Table.Outcome>, _ ruleName: String) throws -> [Int?]
     let inputsAt: @Sendable ([Int]) -> Table.Inputs
 
     /// Returns the ordered columns collected by the builder.
@@ -33,13 +33,12 @@ public enum RuleColumnBuilder<Table: RuleTableOperation> {
     ) -> RuleTableColumns<Table> where Table.Fields == (repeat each Value), Table.Inputs == (repeat each Input) {
         var domains: [any RuleColumnDomain] = []
         for column in repeat each columns { domains.append(column.domain) }
-        return RuleTableColumns(domains: domains, pattern: { [count = domains.count] fields, ruleName in
-            guard let fields else { return Array(repeating: nil, count: count) }
-            var indices: [Int?] = []
-            for (column, value) in repeat (each columns, each fields) {
-                indices.append(try column.matchIndex(value, ruleName))
+        return RuleTableColumns(domains: domains, pattern: { content, ruleName in
+            // Both builders bind the same value pack to Table.Fields.
+            guard let row = content as? RuleRow<Table.Outcome, repeat each Value> else {
+                throw TestDesignError("Rule \(ruleName) does not match the declared column types.")
             }
-            return indices
+            return try row.pattern(in: repeat (each columns).domain, ruleName: ruleName)
         }, inputsAt: { indices in
             var position = 0
             func input<V, I>(for column: RuleColumn<V, I>) -> I {

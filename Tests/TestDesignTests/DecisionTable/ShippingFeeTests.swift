@@ -131,24 +131,24 @@ struct ShippingFeeTests {
 }
 
 private struct ShippingFeeTable: RuleTable {
-    typealias Fields = (Destination, Service, RuleMatch<Bool>, RuleMatch<Bool>)
+    typealias Fields = (Destination, Service, Bool, Bool)
 
     let policy: ShippingPolicy
 
     var columns: some RuleColumns {
         RuleColumn("Destination", values: Destination.allCases)
         RuleColumn("Service", values: Service.allCases)
-        RuleColumn("Member", values: [true, false]).allowingWildcard()
-        RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99).allowingWildcard()
+        RuleColumn("Member", values: [true, false])
+        RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99)
     }
 
     var rows: some RuleRows {
-        RuleRow(.domestic, .standard, true, .any, action: 0)
-        RuleRow(.domestic, .standard, false, true, action: 0)
-        RuleRow(.domestic, .standard, false, false, action: 5)
-        RuleRow(.domestic, .express, .any, .any, action: 10)
-        RuleRow(.international, .standard, .any, .any, action: 15)
-        RuleRow(.international, .express, .any, .any, action: 25)
+        RuleRow(valuesMatching: .value(.domestic), .value(.standard), .value(true), .any, action: 0)
+        RuleRow(values: .domestic, .standard, false, true, action: 0)
+        RuleRow(values: .domestic, .standard, false, false, action: 5)
+        RuleRow(valuesMatching: .value(.domestic), .value(.express), .any, .any, action: 10)
+        RuleRow(valuesMatching: .value(.international), .value(.standard), .any, .any, action: 15)
+        RuleRow(valuesMatching: .value(.international), .value(.express), .any, .any, action: 25)
     }
 
     func perform(_ inputs: (Destination, Service, Bool, Decimal)) -> Decimal {

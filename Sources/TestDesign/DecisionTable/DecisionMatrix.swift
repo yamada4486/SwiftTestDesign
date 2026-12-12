@@ -92,7 +92,7 @@ private extension DecisionMatrix {
         case let .infeasible(reason): try requireText(reason, context: "The reason for marking rule \(name) infeasible")
         case let .unresolved(question): try requireText(question, context: "The question for unresolved rule \(name)")
         }
-        return try columns.pattern(rule.fields, name)
+        return try columns.pattern(rule.content, name)
     }
 
     func uniqueRuleIndex(for combination: [Int], indices matches: [Int]) throws -> Int {

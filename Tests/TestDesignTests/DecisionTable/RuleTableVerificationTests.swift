@@ -27,8 +27,8 @@ struct RuleTableVerificationTests {
             }
 
             var rows: some RuleRows {
-                RuleRow(true, true, action: 1)
-                RuleRow(false, false, action: 4)
+                RuleRow(values: true, true, action: 1)
+                RuleRow(values: false, false, action: 4)
                 RuleRow.otherwise(0)
             }
 
@@ -76,7 +76,7 @@ struct RuleTableVerificationTests {
             }
 
             var rows: some RuleRows {
-                RuleRow(3, true, action: 30)
+                RuleRow(values: 3, true, action: 30)
                 RuleRow.otherwise(0)
             }
 

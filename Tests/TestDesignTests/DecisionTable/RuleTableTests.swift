@@ -16,13 +16,13 @@ struct RuleTableTests {
 
             @RuleTableRowBuilder<Self>
             var positiveCounts: some RuleRows {
-                let counts = [0, 1, 2].map { RuleRow($0, action: $0) }
+                let counts = [0, 1, 2].map { RuleRow(values: $0, action: $0) }
                 counts.dropFirst()
             }
 
             var rows: some RuleRows {
                 positiveCounts
-                RuleRow(3, action: 3)
+                RuleRow(values: 3, action: 3)
             }
 
             func perform(_ count: Int) -> Int {
@@ -43,10 +43,10 @@ struct RuleTableTests {
             }
 
             var rows: some RuleRows {
-                RuleRow(true, 1, action: 10)
+                RuleRow(values: true, 1, action: 10)
                 for count in [2, 3] {
-                    RuleRow(true, count, action: 20)
-                    RuleRow(false, count, action: 30)
+                    RuleRow(values: true, count, action: 20)
+                    RuleRow(values: false, count, action: 30)
                 }
                 RuleRow.otherwise(0)
             }
@@ -67,9 +67,9 @@ struct RuleTableTests {
             var columns: some RuleColumns { RuleColumn("Books", values: [1, 2]) }
 
             var rows: some RuleRows {
-                RuleRow(1, action: 10)
+                RuleRow(values: 1, action: 10)
                 for count in [Int]() {
-                    RuleRow(count, action: 20)
+                    RuleRow(values: count, action: 20)
                 }
             }
 
@@ -94,7 +94,7 @@ struct RuleTableTests {
 
             var rows: some RuleRows {
                 for meters in 1...3 {
-                    RuleRow(meters, action: meters * 100)
+                    RuleRow(values: meters, action: meters * 100)
                 }
             }
 
@@ -111,18 +111,18 @@ struct RuleTableTests {
     @Test
     func appliesExplicitAndFallbackRulesInColumnDeclarationOrder() async {
         final class Orders: RuleTable {
-            typealias Fields = (RuleMatch<Bool>, Int)
+            typealias Fields = (Bool, Int)
 
             var inputs: [(String, Int)] = []
 
             var columns: some RuleColumns {
-                RuleColumn("Member", yes: "has a card", no: "no card").allowingWildcard()
+                RuleColumn("Member", yes: "has a card", no: "no card")
                 RuleColumn("Books", values: [3, 1, 2])
             }
 
             var rows: some RuleRows {
-                RuleRow(.any, 3, action: 30)
-                RuleRow(true, 1, action: 10)
+                RuleRow(valuesMatching: .any, .value(3), action: 30)
+                RuleRow(values: true, 1, action: 10)
                 RuleRow.otherwise(0)
             }
 
@@ -146,19 +146,21 @@ struct RuleTableTests {
     @Test
     func stringAndFloatingPointLiteralsMatchExactValuesAlongsideWildcards() async {
         struct Editions: RuleTable {
-            typealias Fields = (RuleMatch<String>, RuleMatch<Double>, RuleMatch<Bool>)
-
             let editionNumber = 2
 
             var columns: some RuleColumns {
-                RuleColumn("Edition", values: ["Standard", "Edition 2"]).allowingWildcard()
-                RuleColumn("Weight (kg)", values: [0.5, 1.5]).allowingWildcard()
-                RuleColumn("Gift wrapped", values: [false, true]).allowingWildcard()
+                RuleColumn("Edition", values: ["Standard", "Edition 2"])
+                RuleColumn("Weight (kg)", values: [0.5, 1.5])
+                RuleColumn("Gift wrapped", values: [false, true])
             }
 
             var rows: some RuleRows {
-                RuleRow("Standard", 0.5, .any, action: 1)
-                RuleRow("Edition \(editionNumber)", .any, true, action: 2)
+                let standard: RuleMatch<String> = "Standard"
+                let light: RuleMatch<Double> = 0.5
+                let edition: RuleMatch<String> = "Edition \(editionNumber)"
+                let wrapped: RuleMatch<Bool> = true
+                RuleRow(valuesMatching: standard, light, .any, action: 1)
+                RuleRow(valuesMatching: edition, .any, wrapped, action: 2)
                 RuleRow.otherwise(0)
             }
 
@@ -175,17 +177,19 @@ struct RuleTableTests {
     @Test
     func matchesCharacterUnicodeScalarAndFloatLiteralsByColumnType() async {
         struct Cards: RuleTable {
-            typealias Fields = (RuleMatch<Character>, RuleMatch<Unicode.Scalar>, RuleMatch<Float>)
-
             var columns: some RuleColumns {
-                RuleColumn("Suit", values: ["♥️", "♠️"] as [Character]).allowingWildcard()
-                RuleColumn("Grade", values: ["A", "B"] as [Unicode.Scalar]).allowingWildcard()
-                RuleColumn("Multiplier", values: [0.5, 1.5] as [Float]).allowingWildcard()
+                RuleColumn("Suit", values: ["♥️", "♠️"] as [Character])
+                RuleColumn("Grade", values: ["A", "B"] as [Unicode.Scalar])
+                RuleColumn("Multiplier", values: [0.5, 1.5] as [Float])
             }
 
             var rows: some RuleRows {
-                RuleRow("♥️", "A", .any, action: 1)
-                RuleRow(.any, "B", 1.5, action: 2)
+                let hearts: RuleMatch<Character> = "♥️"
+                let gradeA: RuleMatch<Unicode.Scalar> = "A"
+                let gradeB: RuleMatch<Unicode.Scalar> = "B"
+                let multiplier: RuleMatch<Float> = 1.5
+                RuleRow(valuesMatching: hearts, gradeA, .any, action: 1)
+                RuleRow(valuesMatching: .any, gradeB, multiplier, action: 2)
                 RuleRow.otherwise(0)
             }
 
@@ -202,16 +206,14 @@ struct RuleTableTests {
     @Test
     func wildcardsMatchAllOptionalValuesAndExplicitNilMatchesOnlyNil() async {
         struct Orders: RuleTable {
-            typealias Fields = (Bool, RuleMatch<Int?>)
-
             var columns: some RuleColumns {
                 RuleColumn("Member", values: [true, false])
-                RuleColumn("Books", values: [nil, 1]).allowingWildcard()
+                RuleColumn("Books", values: [nil, 1])
             }
 
             var rows: some RuleRows {
-                RuleRow(true, .any, action: 10)
-                RuleRow(false, .value(nil), action: 20)
+                RuleRow(valuesMatching: .value(true), .any, action: 10)
+                RuleRow(valuesMatching: .value(false), .value(nil), action: 20)
                 RuleRow.otherwise(30)
             }
 
@@ -233,7 +235,7 @@ struct RuleTableTests {
             }
 
             var rows: some RuleRows {
-                RuleRow(nil, action: 10)
+                RuleRow(values: nil, action: 10)
                 RuleRow.otherwise(20)
             }
 
@@ -244,6 +246,31 @@ struct RuleTableTests {
     }
 
     @Test
+    func singleColumnWildcardMatchesEveryValueBeforeApplyingTheFallback() async {
+        final class Books: RuleTable {
+            var inputs: [Int?] = []
+
+            var columns: some RuleColumns {
+                RuleColumn("Books", values: [nil, 1])
+            }
+
+            var rows: some RuleRows {
+                RuleRow.otherwise(0)
+                RuleRow(valuesMatching: .any, action: 10)
+            }
+
+            func perform(_ books: Int?) -> Int {
+                inputs.append(books)
+                return 10
+            }
+        }
+
+        let table = Books()
+        await #verifyRules(table)
+        #expect(table.inputs == [nil, 1])
+    }
+
+    @Test
     func exactRuleMatchColumnTreatsAnyAsADomainValue() async {
         struct Selections: RuleTable {
             var columns: some RuleColumns {
@@ -251,7 +278,7 @@ struct RuleTableTests {
             }
 
             var rows: some RuleRows {
-                RuleRow(.any, action: true)
+                RuleRow(values: .any, action: true)
                 RuleRow.otherwise(false)
             }
 
@@ -272,7 +299,7 @@ struct RuleTableTests {
             }
 
             var rows: some RuleRows {
-                RuleRow(true, action: action)
+                RuleRow(values: true, action: action)
                 RuleRow.otherwise(fallback)
             }
 
@@ -285,15 +312,13 @@ struct RuleTableTests {
     @Test
     func reportsTheUncoveredColumnNameAndValueWhenThereIsNoFallback() async {
         struct Orders: RuleTable {
-            typealias Fields = (Int, RuleMatch<Bool>)
-
             var columns: some RuleColumns {
                 RuleColumn("Books", values: [1, 2])
-                RuleColumn("Member", values: [true, false]).allowingWildcard()
+                RuleColumn("Member", values: [true, false])
             }
 
             var rows: some RuleRows {
-                RuleRow(1, .any, action: 10)
+                RuleRow(valuesMatching: .value(1), .any, action: 10)
             }
 
             func perform(_ input: (Int, Bool)) -> Int {
@@ -312,16 +337,14 @@ struct RuleTableTests {
     @Test
     func rejectsOverlappingExplicitRulesEvenWithAFallback() async {
         struct Orders: RuleTable {
-            typealias Fields = (RuleMatch<Bool>, Int)
-
             var columns: some RuleColumns {
-                RuleColumn("Member", values: [true, false]).allowingWildcard()
+                RuleColumn("Member", values: [true, false])
                 RuleColumn("Books", values: [1, 2])
             }
 
             var rows: some RuleRows {
-                RuleRow(.any, 1, action: 10)
-                RuleRow(true, 1, action: 20)
+                RuleRow(valuesMatching: .any, .value(1), action: 10)
+                RuleRow(values: true, 1, action: 20)
                 RuleRow.otherwise(0)
             }
 
@@ -346,7 +369,7 @@ struct RuleTableTests {
             }
 
             var rows: some RuleRows {
-                RuleRow(1, action: 10)
+                RuleRow(values: 1, action: 10)
                 RuleRow.otherwise(0)
                 RuleRow.otherwise(20)
             }
@@ -371,7 +394,7 @@ struct RuleTableTests {
 
             var rows: some RuleRows {
                 RuleRow.otherwise(false)
-                RuleRow(true, true, infeasibleBecause: "Width and height cannot each exceed the other.")
+                RuleRow(values: true, true, infeasibleBecause: "Width and height cannot each exceed the other.")
             }
 
             func perform(_ input: (Bool, Bool)) -> Bool {
@@ -394,7 +417,7 @@ struct RuleTableTests {
             }
 
             var rows: some RuleRows {
-                RuleRow(3, action: 30)
+                RuleRow(values: 3, action: 30)
                 RuleRow.otherwise(0)
             }
 
@@ -409,16 +432,14 @@ struct RuleTableTests {
     @Test(arguments: [([Int](), "must declare at least one value"), ([1, 1], "declares the value 1 more than once")])
     func rejectsColumnsWithMissingOrDuplicateValues(_ values: [Int], _ reason: String) async {
         struct Books: RuleTable {
-            typealias Fields = RuleMatch<Int>
-
             let values: [Int]
 
             var columns: some RuleColumns {
-                RuleColumn("Books", values: values).allowingWildcard()
+                RuleColumn("Books", values: values)
             }
 
             var rows: some RuleRows {
-                RuleRow(.any, action: 0)
+                RuleRow(valuesMatching: .any, action: 0)
             }
 
             func perform(_ books: Int) -> Int { books }

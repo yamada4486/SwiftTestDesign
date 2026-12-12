@@ -7,8 +7,7 @@
 
 /// An exact value or a wildcard in a decision rule, state observation, or transition source.
 ///
-/// Enable wildcard entries in a ``RuleColumn`` with `allowingWildcard()`.
-/// Use `valuesMatching:` in a ``TransitionState`` to leave selected fields unconstrained,
+/// Use `valuesMatching:` in a ``RuleRow`` or ``TransitionState`` to leave selected fields unconstrained,
 /// or `from: .any` in a ``TransitionEvent`` to match every source state.
 public enum RuleMatch<Value: Equatable>: Equatable {
     /// Matches the given value, including `.value(nil)` for an optional field.

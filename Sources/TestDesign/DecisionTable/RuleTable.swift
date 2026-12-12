@@ -10,7 +10,8 @@ public protocol RuleTableOperation {
     /// The representative inputs in column order. A single column uses its input type directly.
     associatedtype Inputs: Sendable
 
-    /// The row entry types in column order. Specify this when entries differ from the inputs.
+    /// The column value types in declaration order, before mapping them to inputs.
+    /// A row's use of `valuesMatching:` does not change these types.
     associatedtype Fields: Sendable = Inputs
 
     /// The value returned by the operation under test.
@@ -37,6 +38,7 @@ extension RuleTableOperation where Actual == Outcome, Outcome: Equatable {
 /// A decision table whose columns generate test inputs and whose rows specify the expected outcomes.
 ///
 /// Declare one ``RuleColumn`` per line in `columns` and one ``RuleRow`` per line in `rows`.
+/// Use `values:` for an exact combination or `valuesMatching:` for a row with wildcards.
 /// Implement `perform(_:)` to test each case. Implement `expect(_:_:)` for a custom comparison.
 /// Both methods support synchronous, asynchronous, and throwing implementations.
 /// Call `await #verifyRules(table)` to validate coverage and execute each feasible combination

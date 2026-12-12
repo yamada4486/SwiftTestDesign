@@ -21,9 +21,9 @@ private struct PreviewLengthTable: RuleTable {
     }
 
     var rows: some RuleRows {
-        RuleRow(29, action: 29)
-        RuleRow(30, action: 30)
-        RuleRow(31, action: 30)
+        RuleRow(values: 29, action: 29)
+        RuleRow(values: 30, action: 30)
+        RuleRow(values: 31, action: 30)
     }
 
     func perform(_ seconds: Int) -> Int {

@@ -17,7 +17,7 @@ Version 0.3.0 requires Swift 6.4 or later and a minimum deployment target of 26 
 .package(url: "https://github.com/yamada4486/SwiftTestDesign.git", from: "0.3.0")
 ```
 
-To run the state transition example below against `main`, use `branch: "main"` in place of `from: "0.3.0"`.
+The decision table and state transition examples below use the API on `main`. To run them, use `branch: "main"` in place of `from: "0.3.0"`.
 
 Add the library product to your test target's dependencies, then import `TestDesign` and `Testing` in your test file.
 
@@ -199,7 +199,7 @@ struct ShippingFeeTests {
 
 ### The same 16 cases with RuleTable
 
-The last four methods all expect $25 for international express. The test marks the membership and subtotal columns with `.allowingWildcard()`. Its last row uses `.any` in both positions to cover all four orders.
+Use `values:` for an exact combination and `valuesMatching:` when a rule covers several combinations. The last four methods all expect $25 for international express, so the last row uses `.any` for both membership and subtotal. It matches all four orders.
 
 ```swift
 import Foundation
@@ -207,22 +207,22 @@ import TestDesign
 import Testing
 
 private struct ShippingFeeTable: RuleTable {
-    typealias Fields = (Destination, Service, RuleMatch<Bool>, RuleMatch<Bool>)
+    typealias Fields = (Destination, Service, Bool, Bool)
 
     var columns: some RuleColumns {
         RuleColumn("Destination", values: Destination.allCases)
         RuleColumn("Service", values: Service.allCases)
-        RuleColumn("Member", values: [true, false]).allowingWildcard()
-        RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99).allowingWildcard()
+        RuleColumn("Member", values: [true, false])
+        RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99)
     }
 
     var rows: some RuleRows {
-        RuleRow(.domestic, .standard, true, .any, action: 0)
-        RuleRow(.domestic, .standard, false, true, action: 0)
-        RuleRow(.domestic, .standard, false, false, action: 5)
-        RuleRow(.domestic, .express, .any, .any, action: 10)
-        RuleRow(.international, .standard, .any, .any, action: 15)
-        RuleRow(.international, .express, .any, .any, action: 25)
+        RuleRow(valuesMatching: .value(.domestic), .value(.standard), .value(true), .any, action: 0)
+        RuleRow(values: .domestic, .standard, false, true, action: 0)
+        RuleRow(values: .domestic, .standard, false, false, action: 5)
+        RuleRow(valuesMatching: .value(.domestic), .value(.express), .any, .any, action: 10)
+        RuleRow(valuesMatching: .value(.international), .value(.standard), .any, .any, action: 15)
+        RuleRow(valuesMatching: .value(.international), .value(.express), .any, .any, action: 25)
     }
 
     func perform(_ inputs: (Destination, Service, Bool, Decimal)) -> Decimal {
@@ -239,7 +239,7 @@ func shippingFeesMatchAllSixteenCombinations() async {
 }
 ```
 
-The six rows specify the fees. The four columns generate the 16 orders. `perform` receives one tuple per order in column order. The subtotal field in a row matches a Boolean, while the operation receives the corresponding dollar amount. `Fields` declares the row cell types when they differ from the inputs to `perform`.
+The six rows specify the fees. The four columns generate the 16 orders. `perform` receives one tuple per order in column order. The subtotal field in a row matches a Boolean, while the operation receives the corresponding dollar amount. `Fields` declares the column value types when they differ from the inputs to `perform`.
 
 `perform` returns a `Decimal`, and each row’s `action:` is the expected `Decimal` fee. You can omit `expect(_:_:)` because `Decimal` conforms to `Equatable` and the default implementation compares the two fees using `==`. Remove the $5 row and the verifier reports the uncovered domestic standard order for a nonmember at $29.99. It also reports overlapping rows before calling the policy. Always write `await #verifyRules(table)`, including when `perform` is synchronous.
 
@@ -298,6 +298,14 @@ Implement `expect(_:_:_:)` on the table to check the return value from `perform`
 
 ## Migrating from 0.3.0
 
+### Decision tables
+
+- Remove `.allowingWildcard()` from your columns. In `Fields` and explicit `RuleRow` types, replace each `RuleMatch<Value>` used to enable wildcards with `Value`. Omit `Fields` if the column value types now match the inputs to `perform`.
+- For exact combinations, add `values:` before the first value and unwrap any `.value(...)` matches, as in `RuleRow(values: .domestic, true, action: 0)`.
+- For rows with wildcards, add `valuesMatching:` and wrap each exact value in `.value(...)`, as in `RuleRow(valuesMatching: .value(.domestic), .any, action: 0)`. Both labels work with `action:`, `infeasibleBecause:`, and `unresolvedBecause:`. Keep `RuleRow.otherwise(...)` unchanged.
+
+### State transition tables
+
 - Rename the table property `initialStateLabel` to `initialStateID`. Update any explicit references to the types `StateLabel` and `InitialStateLabel` to `StateID` and `InitialStateID`, respectively.
 - Rename the table property `fields` to `values` and the `StateFields` type alias to `StateValues`, as in `let values = StateValues(\.isSearching, \.selectedDetent, \.detents)`.
 - If you refer to a transition table’s `Fields` associated type, use `Values`. Replace explicit references to `TransitionStateFields` with `TransitionStateValues` and `TransitionStateFieldContent` with `TransitionStateValueContent`.
@@ -310,10 +318,9 @@ Mark the test `async` and await the verification macro for both synchronous and 
 
 ### Decision tables
 
-- For positional `RuleRow` rules, add `.allowingWildcard()` to each column that uses `.any`. Pass plain values for the other columns. If you declare a row’s type explicitly, use `RuleMatch<Value>` for each marked column. For example, a row with an `Int` outcome, an exact `Destination`, and a wildcard-enabled `Bool` has type `RuleRow<Int, Destination, RuleMatch<Bool>>`.
-- Remove the `matching:` label from `RuleRow` calls. For example, write `RuleRow(.any, action: 0)` for a wildcard-enabled column.
-- Replace `RuleTable(columns:rows:perform:)` and `AsyncRuleTable(...)` with a type conforming to `RuleTable`. Move the column and row declarations into `columns` and `rows`. Move the operation into `perform(_:)`. Multiple columns pass their inputs as one tuple. For wildcard or mapped columns, declare the row cell types in `Fields`.
-- If you supplied an array of columns, declare each `RuleColumn` on its own line. Replace each `RuleArrayRow` with a `RuleRow` that takes one argument per column. For example, a row with two Boolean cells becomes `RuleRow(true, .any, action: 0)` when the second column allows wildcards. Its table declares `Fields` as `(Bool, RuleMatch<Bool>)`.
+- In `RuleRow` calls, add `values:` for exact combinations. For rows that use `RuleMatch`, add `valuesMatching:` or rename `matching:` to `valuesMatching:`.
+- Replace `RuleTable(columns:rows:perform:)` and `AsyncRuleTable(...)` with a type conforming to `RuleTable`. Move the column and row declarations into `columns` and `rows`. Move the operation into `perform(_:)`. Multiple columns pass their inputs as one tuple. If a column maps values to a different input type, declare the column value types in `Fields`.
+- If you supplied an array of columns, declare each `RuleColumn` on its own line. Replace each `RuleArrayRow` with a `RuleRow` that takes one argument per column, as in `RuleRow(valuesMatching: .value(true), .any, action: 0)`.
 - For custom comparisons, move the comparison into `expect(_:_:)`. For a key-path comparison such as `\.shippingFeeInDollars`, compare `actual.shippingFeeInDollars == expected` in that method.
 - If you used `DecisionTable` to classify an existing collection of fixtures, pair each input with its expected outcome and pass the cases to a parameterized Swift Testing test using `@Test(arguments:)`.
 

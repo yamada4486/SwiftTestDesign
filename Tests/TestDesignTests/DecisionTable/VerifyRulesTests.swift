@@ -15,7 +15,7 @@ struct VerifyRulesTests {
         let limit = RuleColumn("Character limit", values: [1, 2])
         var inputs: [(String, Int)] = []
         let fits = TextLimits(text: text, limit: limit, rules: [
-            .init(true, 1, action: false), .otherwise(true)
+            .init(values: true, 1, action: false), .otherwise(true)
         ]) { text, limit in
             inputs.append((text, limit))
             return text.count <= limit
@@ -26,7 +26,9 @@ struct VerifyRulesTests {
 
         var lengths: [Int] = []
         let truncated = TextLimits(text: text, limit: limit, rules: [
-            .init(true, 1, action: 1), .init(true, 2, action: 2), .otherwise(0)
+            .init(values: true, 1, action: 1),
+            .init(values: true, 2, action: 2),
+            .init(valuesMatching: .value(false), .any, action: 0)
         ]) { text, limit in
             let length = min(text.count, limit)
             lengths.append(length)
@@ -65,8 +67,8 @@ struct VerifyRulesTests {
             var columns: some RuleColumns { RuleColumn("Books", yes: 2, no: 0) }
 
             var rows: some RuleRows {
-                RuleRow(true, action: true)
-                RuleRow(true, action: false)
+                RuleRow(values: true, action: true)
+                RuleRow(values: true, action: false)
                 RuleRow.otherwise(false)
             }
 
@@ -117,7 +119,7 @@ struct VerifyRulesTests {
 
             nonisolated var columns: some RuleColumns { RuleColumn("Count", values: [1, 2]) }
             nonisolated var rows: some RuleRows {
-                RuleRow(1, action: 2)
+                RuleRow(values: 1, action: 2)
                 RuleRow.otherwise(4)
             }
 

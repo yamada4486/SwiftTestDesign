@@ -10,17 +10,22 @@ import TestDesign
 private enum Size: CaseIterable { case small }
 private enum Region: CaseIterable { case local }
 
+private func checkRowsRequireAnExplicitMatchingMode() {
+    _ = RuleRow(1, action: 5) // expected-error {{missing argument label 'values:' in call}}
+    _ = RuleColumn("Count", values: [1]).allowingWildcard() // expected-error {{has no member 'allowingWildcard'}}
+}
+
 private struct ParcelTable: RuleTable {
-    typealias Fields = (RuleMatch<Bool>, Region)
+    typealias Fields = (Bool, Region)
 
     var columns: some RuleColumns {
-        RuleColumn("Parcel weighs at least 750 g", yes: 750, no: 749).allowingWildcard()
+        RuleColumn("Parcel weighs at least 750 g", yes: 750, no: 749)
         RuleColumn("Region", values: Region.allCases)
     }
 
     var rows: some RuleRows {
-        RuleRow(true, .local, action: 100)
-        RuleRow(.any, .local, action: 100)
+        RuleRow(values: true, .local, action: 100)
+        RuleRow(valuesMatching: .value(false), .any, action: 50)
     }
 
     func perform(_ input: (Int, Region)) -> Int {
@@ -29,57 +34,39 @@ private struct ParcelTable: RuleTable {
     }
 
     @RuleTableRowBuilder<Self>
-    var wildcardInExactColumn: some RuleRows {
-        RuleRow(.any, .any, action: 100) // expected-error {{type 'Region' has no member 'any'}}
+    var wildcardInExactRow: some RuleRows {
+        RuleRow(values: true, .any, action: 100) // expected-error {{type 'Region' has no member 'any'}}
     }
 
     @RuleTableRowBuilder<Self>
     var tooManyEntries: some RuleRows {
-        RuleRow(true, Region.local, false, action: 100) // expected-error {{pack expansion requires that 'Bool, Region, Bool' and 'RuleMatch<Bool>, Region' have the same shape}}
+        RuleRow(values: true, Region.local, false, action: 100) // expected-error {{pack expansion requires that 'Bool, Region, Bool' and 'Bool, Region' have the same shape}}
     }
-}
-
-private struct WildcardParcelTable: RuleTable {
-    typealias Fields = (RuleMatch<Bool>, RuleMatch<Region>)
-
-    var columns: some RuleColumns {
-        RuleColumn("Parcel weighs at least 750 g", yes: 750, no: 749).allowingWildcard()
-        RuleColumn("Region", values: Region.allCases).allowingWildcard()
-    }
-
-    var rows: some RuleRows {
-        RuleRow(.any, .value(.local), action: 100)
-        RuleRow(.any, .any, action: 100)
-    }
-
-    func perform(_ input: (Int, Region)) -> Int { input.0 }
 
     @RuleTableRowBuilder<Self>
-    var wrongWildcardValue: some RuleRows {
-        RuleRow(.any, .value(false), action: 100) // expected-error {{cannot convert value of type 'Bool' to expected argument type 'Region'}}
+    var wrongMatchValue: some RuleRows {
+        RuleRow(valuesMatching: .any, .value(false), action: 100) // expected-error {{cannot convert value of type 'Bool' to expected argument type 'Region'}}
     }
 }
 
 private struct LiteralTable: RuleTable {
-    typealias Fields = (RuleMatch<Double>, RuleMatch<Int>)
-
     var columns: some RuleColumns {
-        RuleColumn("Weight (kg)", values: [0.5, 1.5]).allowingWildcard()
-        RuleColumn("Count", values: [1, 2]).allowingWildcard()
+        RuleColumn("Weight (kg)", values: [0.5, 1.5])
+        RuleColumn("Count", values: [1, 2])
     }
 
-    var rows: some RuleRows { RuleRow(.any, 2, action: 0) }
+    var rows: some RuleRows { RuleRow(valuesMatching: .any, .value(2), action: 0) }
 
     func perform(_ input: (Double, Int)) -> Int { input.1 }
 
     @RuleTableRowBuilder<Self>
     var stringInWeightColumn: some RuleRows {
-        RuleRow("0.5", .any, action: 0) // expected-error {{generic enum 'RuleMatch' requires that 'Double' conform to 'ExpressibleByStringLiteral'}}
+        RuleRow(values: "0.5", 1, action: 0) // expected-error {{cannot convert value of type 'String' to expected argument type 'Double'}}
     }
 
     @RuleTableRowBuilder<Self>
     var fractionInCountColumn: some RuleRows {
-        RuleRow(.any, 1.5, action: 0) // expected-error {{generic enum 'RuleMatch' requires that 'Int' conform to 'ExpressibleByFloatLiteral'}}
+        RuleRow(valuesMatching: .any, .value(1.5), action: 0) // expected-error {{cannot convert value of type 'Double' to expected argument type 'Int'}}
     }
 }
 
@@ -89,7 +76,7 @@ private struct OrderedColumnsTable: RuleTable {
         RuleColumn("Region", values: Region.allCases)
     }
 
-    var rows: some RuleRows { RuleRow(.small, .local, action: 0) }
+    var rows: some RuleRows { RuleRow(values: .small, .local, action: 0) }
 
     func perform(_ input: (Size, Region)) -> Int { 0 }
 
@@ -101,18 +88,18 @@ private struct OrderedColumnsTable: RuleTable {
 
     @RuleTableRowBuilder<Self>
     var reversedCells: some RuleRows {
-        RuleRow(.local, .small, action: 0) // expected-error {{type 'Size' has no member 'local'}} expected-error {{type 'Region' has no member 'small'}}
+        RuleRow(values: .local, .small, action: 0) // expected-error {{type 'Size' has no member 'local'}} expected-error {{type 'Region' has no member 'small'}}
     }
 
     @RuleTableRowBuilder<Self>
     var missingCell: some RuleRows {
-        let oneColumn = RuleRow(Size.small, action: 0)
+        let oneColumn = RuleRow(values: Size.small, action: 0)
         oneColumn // expected-error {{pack expansion requires that 'Size' and 'Size, Region' have the same shape}}
     }
 
     @RuleTableRowBuilder<Self>
     var missingCellInArray: some RuleRows {
-        let oneColumn = RuleRow(Size.small, action: 0)
+        let oneColumn = RuleRow(valuesMatching: RuleMatch<Size>.any, action: 0)
         [oneColumn] // expected-error {{pack expansion requires that 'Size' and 'Size, Region' have the same shape}}
     }
 

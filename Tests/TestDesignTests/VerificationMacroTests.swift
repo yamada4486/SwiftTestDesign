@@ -111,7 +111,7 @@ private struct MemberShippingTable: RuleTable {
     }
 
     var rows: some RuleRows {
-        RuleRow(true, action: 0)
+        RuleRow(values: true, action: 0)
         RuleRow.otherwise(5)
     }
 
