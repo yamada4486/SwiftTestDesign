@@ -63,7 +63,7 @@ struct StateTests {
     func acceptsDisjointStatesWithAnUnconstrainedField() throws {
         let table = SheetTable(values: sheetValues, states: [
             TransitionState(id: .viewing, values: false, nil),
-            TransitionState(id: .editing, valuesMatching: .value(true), .any),
+            TransitionState(id: .editing, valuesMatching: true, RuleMatch.any),
         ])
 
         try table.validate()

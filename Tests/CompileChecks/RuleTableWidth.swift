@@ -25,7 +25,7 @@ private struct ParcelTable: RuleTable {
 
     var rows: some RuleRows {
         RuleRow(values: true, .local, action: 100)
-        RuleRow(valuesMatching: .value(false), .any, action: 50)
+        RuleRow(valuesMatching: false, RuleMatch.any, action: 50)
     }
 
     func perform(_ input: (Int, Region)) -> Int {
@@ -55,7 +55,7 @@ private struct LiteralTable: RuleTable {
         RuleColumn("Count", values: [1, 2])
     }
 
-    var rows: some RuleRows { RuleRow(valuesMatching: .any, .value(2), action: 0) }
+    var rows: some RuleRows { RuleRow(valuesMatching: RuleMatch.any, 2, action: 0) }
 
     func perform(_ input: (Double, Int)) -> Int { input.1 }
 
@@ -66,7 +66,7 @@ private struct LiteralTable: RuleTable {
 
     @RuleTableRowBuilder<Self>
     var fractionInCountColumn: some RuleRows {
-        RuleRow(valuesMatching: .any, .value(1.5), action: 0) // expected-error {{cannot convert value of type 'Double' to expected argument type 'Int'}}
+        RuleRow(valuesMatching: RuleMatch.any, 1.5, action: 0) // expected-error {{generic enum 'RuleMatch' requires that 'Int' conform to 'ExpressibleByFloatLiteral'}}
     }
 }
 

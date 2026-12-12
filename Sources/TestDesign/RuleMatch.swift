@@ -7,8 +7,13 @@
 
 /// An exact value or a wildcard in a decision rule, state observation, or transition source.
 ///
-/// Use `valuesMatching:` in a ``RuleRow`` or ``TransitionState`` to leave selected fields unconstrained,
-/// or `from: .any` in a ``TransitionEvent`` to match every source state.
+/// In a ``RuleRow`` or ``TransitionState``, pass `.value(...)` for exact matches and
+/// `.any` for unconstrained fields in `valuesMatching:`. Use `from: .any` in a
+/// ``TransitionEvent`` to match every source state.
+///
+/// Boolean, numeric, and string literals can express exact matches directly.
+/// When mixing literals with wildcards, write `valuesMatching: true, RuleMatch.any`
+/// to help Swift infer the literal's type. Wrap existing values in `.value(...)`.
 public enum RuleMatch<Value: Equatable>: Equatable {
     /// Matches the given value, including `.value(nil)` for an optional field.
     case value(Value)

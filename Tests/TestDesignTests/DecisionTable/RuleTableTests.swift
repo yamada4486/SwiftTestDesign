@@ -121,7 +121,7 @@ struct RuleTableTests {
             }
 
             var rows: some RuleRows {
-                RuleRow(valuesMatching: .any, .value(3), action: 30)
+                RuleRow(valuesMatching: RuleMatch.any, 3, action: 30)
                 RuleRow(values: true, 1, action: 10)
                 RuleRow.otherwise(0)
             }
@@ -155,12 +155,8 @@ struct RuleTableTests {
             }
 
             var rows: some RuleRows {
-                let standard: RuleMatch<String> = "Standard"
-                let light: RuleMatch<Double> = 0.5
-                let edition: RuleMatch<String> = "Edition \(editionNumber)"
-                let wrapped: RuleMatch<Bool> = true
-                RuleRow(valuesMatching: standard, light, .any, action: 1)
-                RuleRow(valuesMatching: edition, .any, wrapped, action: 2)
+                RuleRow(valuesMatching: "Standard", 0.5, RuleMatch.any, action: 1)
+                RuleRow(valuesMatching: "Edition \(editionNumber)", RuleMatch.any, true, action: 2)
                 RuleRow.otherwise(0)
             }
 
@@ -184,12 +180,8 @@ struct RuleTableTests {
             }
 
             var rows: some RuleRows {
-                let hearts: RuleMatch<Character> = "♥️"
-                let gradeA: RuleMatch<Unicode.Scalar> = "A"
-                let gradeB: RuleMatch<Unicode.Scalar> = "B"
-                let multiplier: RuleMatch<Float> = 1.5
-                RuleRow(valuesMatching: hearts, gradeA, .any, action: 1)
-                RuleRow(valuesMatching: .any, gradeB, multiplier, action: 2)
+                RuleRow(valuesMatching: "♥️", "A", RuleMatch.any, action: 1)
+                RuleRow(valuesMatching: RuleMatch.any, "B", 1.5, action: 2)
                 RuleRow.otherwise(0)
             }
 

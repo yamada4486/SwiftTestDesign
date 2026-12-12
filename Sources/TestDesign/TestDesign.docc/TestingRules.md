@@ -190,6 +190,8 @@ func ordersHaveTheExpectedShippingFees() async {
 
 Use `values:` to match one exact combination. With `valuesMatching:`, supply a ``RuleMatch`` for each column. Use `.value(...)` for an exact match and `.any` to match every declared value in that column. The first row accepts either subtotal for members. The last row accepts both membership statuses and both subtotals, covering all four international express orders.
 
+Boolean, numeric, and string literals can also express exact matches directly. For a table with a membership flag and a book count, `RuleRow(valuesMatching: true, RuleMatch.any, action: 0)` covers members with any number of books. In Swift 6.4, qualify the other matches in the same argument list as `RuleMatch.any` or `RuleMatch.value(...)` to help Swift infer the literal types. For a stored Boolean, use `.value(isMember)`.
+
 For an optional column, use `nil` with `values:` or `.value(nil)` with `valuesMatching:` to match only the missing value. A wildcard matches every declared value, including `nil`.
 
 `Fields` defaults to the input type of `perform`. Declare it explicitly when a column maps a value to a different input type. Here the last column maps `true` and `false` to representative `Decimal` amounts of $30 and $29.99. Its type in `Fields` stays `Bool` even when a row uses `.any`.

@@ -302,7 +302,8 @@ Implement `expect(_:_:_:)` on the table to check the return value from `perform`
 
 - Remove `.allowingWildcard()` from your columns. In `Fields` and explicit `RuleRow` types, replace each `RuleMatch<Value>` used to enable wildcards with `Value`. Omit `Fields` if the column value types now match the inputs to `perform`.
 - For exact combinations, add `values:` before the first value and unwrap any `.value(...)` matches, as in `RuleRow(values: .domestic, true, action: 0)`.
-- For rows with wildcards, add `valuesMatching:` and wrap each exact value in `.value(...)`, as in `RuleRow(valuesMatching: .value(.domestic), .any, action: 0)`. Both labels work with `action:`, `infeasibleBecause:`, and `unresolvedBecause:`. Keep `RuleRow.otherwise(...)` unchanged.
+- For rows with wildcards, use `valuesMatching:`, as in `RuleRow(valuesMatching: .value(.domestic), .any, action: 0)`. To pass literals directly, qualify the wildcard as in `RuleRow(valuesMatching: true, RuleMatch.any, action: 0)`.
+- Both labels work with `action:`, `infeasibleBecause:`, and `unresolvedBecause:`. Keep `RuleRow.otherwise(...)` unchanged.
 
 ### State transition tables
 
