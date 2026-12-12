@@ -12,7 +12,6 @@ private enum Region: CaseIterable { case local }
 
 private func checkRowsRequireAnExplicitMatchingMode() {
     _ = RuleRow(1, action: 5) // expected-error {{missing argument label 'values:' in call}}
-    _ = RuleColumn("Count", values: [1]).allowingWildcard() // expected-error {{has no member 'allowingWildcard'}}
 }
 
 private struct ParcelTable: RuleTable {

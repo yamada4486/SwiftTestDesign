@@ -82,12 +82,6 @@ private struct DomainWithoutInitialSubject: TransitionTableDomain {
     let values = ToggleTable().values
 }
 
-private func checkStandaloneStateDefinitionsAreUnavailable() {
-    _ = TransitionStates(State.self, observing: \Toggle.enabled) { // expected-error {{cannot find 'TransitionStates' in scope}}
-        TransitionState(id: State.off, values: false)
-    }
-}
-
 // expected-note@+1 {{add stubs for conformance}}
 private struct MissingEventHandler: TransitionTable { // expected-error {{type 'MissingEventHandler' does not conform to protocol 'TransitionTable'}}
     typealias EventID = Event
@@ -103,8 +97,4 @@ private struct MissingEventHandler: TransitionTable { // expected-error {{type '
 
 private func checkSourcesCannotBeConstructedDirectly() {
     _ = TransitionState<State, Bool>(id: .on, values: true, initial: Toggle(enabled: true)) // expected-error {{extra argument 'initial' in call}}
-}
-
-private func checkOperationsBelongToTheTable(_ table: ToggleTable) {
-    #verifyTransitions(table, initial: { Toggle() }, perform: { _, _ in }) // expected-error {{extra arguments at positions #2, #3 in call}}
 }

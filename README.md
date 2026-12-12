@@ -294,47 +294,6 @@ The verifier reads `initialSubject` once for each of the 20 state and event pair
 
 Implement `expect(_:_:_:)` on the table to check the return value from `perform` for a particular source state and event. Always call `await #verifyTransitions(table)`, including when the methods are synchronous. Call `try SheetTable().validate()` to check the declarations and reachability on their own. [State transition guide](Sources/TestDesign/TestDesign.docc/TestingTransitions.md) · [Complete sheet test and fixture](Tests/TestDesignTests/StateTransitions/SheetTransitionTests.swift)
 
-## Migrating from 0.3.0
-
-### Decision tables
-
-- Remove `.allowingWildcard()` from your columns. In `Fields` and explicit `RuleRow` types, replace each `RuleMatch<Value>` used to enable wildcards with `Value`. Omit `Fields` if the column value types now match the inputs to `perform`.
-- For exact combinations, add `values:` before the first value and unwrap any `.value(...)` matches, as in `RuleRow(values: .domestic, true, action: 0)`.
-- For rows with wildcards, use `valuesMatching:`, as in `RuleRow(valuesMatching: .value(.domestic), .any, action: 0)`. To pass literals directly, qualify the wildcard as in `RuleRow(valuesMatching: true, RuleMatch.any, action: 0)`.
-- Both labels work with `action:`, `infeasibleBecause:`, and `unresolvedBecause:`. Keep `RuleRow.otherwise(...)` unchanged.
-
-### State transition tables
-
-- Rename the table property `initialStateLabel` to `initialStateID`. Update any explicit references to the types `StateLabel` and `InitialStateLabel` to `StateID` and `InitialStateID`, respectively.
-- Rename the table property `fields` to `values` and the `StateFields` type alias to `StateValues`, as in `let values = StateValues(\.isSearching, \.selectedDetent, \.detents)`.
-- If you refer to a transition table’s `Fields` associated type, use `Values`. Replace explicit references to `TransitionStateFields` with `TransitionStateValues` and `TransitionStateFieldContent` with `TransitionStateValueContent`.
-- Change `label:` to `id:` in `TransitionState` declarations. For exact values, add `values:` before the first value, as in `TransitionState(id: .editLarge, values: false, .large, [.large])`. For rows that use `RuleMatch`, rename `matching:` to `valuesMatching:`.
-- Add `id:` to the first argument of each `TransitionEvent`, for example `TransitionEvent(id: .edit, from: .viewDetentMedium, to: .editLarge)`.
-
-## Migrating from 0.2.0
-
-Mark the test `async` and await the verification macro for both synchronous and asynchronous table methods.
-
-### Decision tables
-
-- In `RuleRow` calls, add `values:` for exact combinations. For rows that use `RuleMatch`, add `valuesMatching:` or rename `matching:` to `valuesMatching:`.
-- Replace `RuleTable(columns:rows:perform:)` and `AsyncRuleTable(...)` with a type conforming to `RuleTable`. Move the column and row declarations into `columns` and `rows`. Move the operation into `perform(_:)`. Multiple columns pass their inputs as one tuple. If a column maps values to a different input type, declare the column value types in `Fields`.
-- If you supplied an array of columns, declare each `RuleColumn` on its own line. Replace each `RuleArrayRow` with a `RuleRow` that takes one argument per column, as in `RuleRow(valuesMatching: .value(true), .any, action: 0)`.
-- For custom comparisons, move the comparison into `expect(_:_:)`. For a key-path comparison such as `\.shippingFeeInDollars`, compare `actual.shippingFeeInDollars == expected` in that method.
-- If you used `DecisionTable` to classify an existing collection of fixtures, pair each input with its expected outcome and pass the cases to a parameterized Swift Testing test using `@Test(arguments:)`.
-
-### State transition tables
-
-- Replace `TransitionTableDefinition`, `TransitionTable(...)`, and `AsyncTransitionTable(...)` with a type conforming to `TransitionTable`. Set `initialStateID` to the ID of the starting row and move the `initial:` factory into the `initialSubject` getter.
-- Move the key paths from `TransitionStates` and `TransitionField` into `values` using `StateValues(\.property, …)`. If a field used a closure to read the subject, expose that observation as a computed property and pass its key path. In `var states: some StateRows`, use `TransitionState(id:values:)` for exact values or `TransitionState(id:valuesMatching:)` for field matches, in key path order.
-- Set `typealias EventID` to your event type. Move each event rule into `var events: some EventColumns` and add `id:` to its first argument, as in `TransitionEvent(id: .reset, from: .any, to: .viewDetentMedium)`. Move the `perform:` closure into `perform(_:_:)` and any `expect:` closure into `expect(_:_:_:)`. Call `await #verifyTransitions(table)`.
-
-## Migrating from 0.1.0
-
-For decision tables, rename `Column` to `RuleColumn`, `Rule` to `RuleRow`, and `DecisionMatch` to `RuleMatch`. Replace `Otherwise(outcome)` with `RuleRow.otherwise(outcome)` and use `await #verifyRules(table)` in place of `try verifyRules(...)`. The 0.2.0 migration steps above describe the current table declarations.
-
-For a sequence passed to `verifyTransitions`, describe its observable states and events in a `TransitionTable`. Each cell starts with a fresh subject and follows a shortest path to its source state. To check behavior that depends on one particular sequence of events, send those events to the same subject in a Swift Testing test.
-
 ## Run the tests
 
 Run the package's test suite from the repository root.
