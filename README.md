@@ -11,13 +11,11 @@ Both macros validate the declarations before calling `perform`. To check a table
 
 ## Installation
 
-Version 0.3.0 requires Swift 6.4 or later and a minimum deployment target of 26 on iOS, macOS, Mac Catalyst, watchOS, tvOS, and visionOS. Add the package to your `Package.swift` dependencies.
+Version 1.0.0 requires Swift 6.4 or later and a minimum deployment target of 26 on iOS, macOS, Mac Catalyst, watchOS, tvOS, and visionOS. Add the package to your `Package.swift` dependencies.
 
 ```swift
-.package(url: "https://github.com/yamada4486/SwiftTestDesign.git", from: "0.3.0")
+.package(url: "https://github.com/yamada4486/SwiftTestDesign.git", from: "1.0.0")
 ```
-
-The decision table and state transition examples below use the API on `main`. To run them, use `branch: "main"` in place of `from: "0.3.0"`.
 
 Add the library product to your test target's dependencies, then import `TestDesign` and `Testing` in your test file.
 

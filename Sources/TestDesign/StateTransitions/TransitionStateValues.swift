@@ -35,9 +35,10 @@ public struct TransitionStateValues<StateID: CaseIterable & Hashable, Subject, F
     ) -> TransitionStateObservations<StateID, Subject> {
         let cases = Array(StateID.allCases)
         var observations: [StateID: (Subject) -> [String]] = [:]
-        for row in rows {
-            observations[row.id] = { subject in
-                row.differences(in: subject, keyPaths: first, repeat each rest)
+        // Capturing the variadic row directly can crash optimized Swift 6.4 builds.
+        for index in rows.indices {
+            observations[rows[index].id] = { subject in
+                rows[index].differences(in: subject, keyPaths: first, repeat each rest)
             }
         }
         return TransitionStateObservations(stateIDs: cases, differencesByID: observations) { domain in
