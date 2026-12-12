@@ -11,10 +11,10 @@ Both macros validate the declarations before calling `perform`. To check a table
 
 ## Installation
 
-Version 1.0.0 requires Swift 6.4 or later and a minimum deployment target of 26 on iOS, macOS, Mac Catalyst, watchOS, tvOS, and visionOS. Add the package to your `Package.swift` dependencies.
+Version 2.0.0 requires Swift 6.4 or later and a minimum deployment target of 26 on iOS, macOS, Mac Catalyst, watchOS, tvOS, and visionOS. Add the package to your `Package.swift` dependencies.
 
 ```swift
-.package(url: "https://github.com/yamada4486/SwiftTestDesign.git", from: "1.0.0")
+.package(url: "https://github.com/yamada4486/SwiftTestDesign.git", from: "2.0.0")
 ```
 
 Add the library product to your test target's dependencies, then import `TestDesign` and `Testing` in your test file.
@@ -207,14 +207,14 @@ import Testing
 private struct ShippingFeeTable: RuleTable {
     typealias Fields = (Destination, Service, Bool, Bool)
 
-    var columns: some RuleColumns {
+    var columns: RuleColumns {
         RuleColumn("Destination", values: Destination.allCases)
         RuleColumn("Service", values: Service.allCases)
         RuleColumn("Member", values: [true, false])
         RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99)
     }
 
-    var rows: some RuleRows {
+    var rows: RuleRows {
         RuleRow(valuesMatching: .value(.domestic), .value(.standard), .value(true), .any, action: 0)
         RuleRow(values: .domestic, .standard, false, true, action: 0)
         RuleRow(values: .domestic, .standard, false, false, action: 5)
@@ -261,7 +261,7 @@ private struct SheetTable: TransitionTable {
 
     let values = StateValues(\.isSearching, \.selectedDetent, \.detents)
 
-    var states: some StateRows {
+    var states: StateRows {
         let resizableDetents: Set<Detent> = [.medium, .large]
         TransitionState(id: .searching, valuesMatching: .value(true), .any, .value(resizableDetents))
         TransitionState(id: .viewDetentMedium, values: false, .medium, resizableDetents)
@@ -269,7 +269,7 @@ private struct SheetTable: TransitionTable {
         TransitionState(id: .editLarge, values: false, .large, [.large])
     }
 
-    var events: some EventColumns {
+    var events: EventColumns {
         for source in [SheetStateID.viewDetentMedium, .viewDetentLarge] {
             TransitionEvent(id: .search, from: source, to: .searching)
             TransitionEvent(id: .edit, from: source, to: .editLarge)

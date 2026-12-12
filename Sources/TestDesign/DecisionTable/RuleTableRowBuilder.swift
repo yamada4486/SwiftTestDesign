@@ -4,14 +4,14 @@
 //
 
 /// A collected row with the entry and outcome types of its enclosing table.
-public struct RuleTableRow<Table: RuleTableOperation>: Sendable {
+public struct RuleTableRow<Table: RuleTable>: Sendable {
     let content: any RuleRowContent<Table.Fields, Table.Outcome>
     var disposition: RuleDisposition<Table.Outcome> { content.disposition }
 }
 
 /// Collects a rule table's rows in declaration order, including rows supplied in collections and loops.
 @resultBuilder
-public enum RuleTableRowBuilder<Table: RuleTableOperation> {
+public enum RuleTableRowBuilder<Table: RuleTable> {
     /// Checks each entry and the outcome against the table's declared types.
     public static func buildExpression<each Value>(
         _ row: RuleRow<Table.Outcome, repeat each Value>

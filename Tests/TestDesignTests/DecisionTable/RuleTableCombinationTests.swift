@@ -15,12 +15,12 @@ struct RuleTableCombinationTests {
         @MainActor final class Shipments: RuleTable {
             var shipments: [Shipment] = []
 
-            nonisolated var columns: some RuleColumns {
+            nonisolated var columns: RuleColumns {
                 RuleColumn("Priority", values: [true, false])
                 RuleColumn("Destination", values: Destination.allCases)
             }
 
-            nonisolated var rows: some RuleRows {
+            nonisolated var rows: RuleRows {
                 RuleRow(values: true, .local, action: 100)
                 RuleRow(values: true, .island, infeasibleBecause: "Priority delivery is unavailable for island destinations.")
                 RuleRow(values: false, .island, action: 200)
@@ -51,12 +51,12 @@ struct RuleTableCombinationTests {
         final class Shipments: RuleTable {
             var shipments: [Shipment] = []
 
-            var columns: some RuleColumns {
+            var columns: RuleColumns {
                 RuleColumn("Priority", values: [true, false])
                 RuleColumn("Destination", values: Destination.allCases)
             }
 
-            var rows: some RuleRows {
+            var rows: RuleRows {
                 RuleRow(valuesMatching: .value(true), .any, infeasibleBecause: "Priority delivery is suspended.")
                 RuleRow(values: false, .island, action: 200)
                 RuleRow.otherwise(0)
@@ -80,9 +80,9 @@ struct RuleTableCombinationTests {
     @Test
     func unresolvedRulesReportTheirNumberAndQuestionBeforeExecution() async {
         struct Counts: RuleTable {
-            var columns: some RuleColumns { RuleColumn("Negative", values: [false, true]) }
+            var columns: RuleColumns { RuleColumn("Negative", values: [false, true]) }
 
-            var rows: some RuleRows {
+            var rows: RuleRows {
                 RuleRow.otherwise("Accepted")
                 RuleRow(values: true, unresolvedBecause: "Should a negative count be treated as a return?")
             }
@@ -100,12 +100,12 @@ struct RuleTableCombinationTests {
     @Test
     func unresolvedWildcardReportsTheFirstMatchingCombinationBeforeExecution() async {
         struct Shipments: RuleTable {
-            var columns: some RuleColumns {
+            var columns: RuleColumns {
                 RuleColumn("Priority", values: [false, true])
                 RuleColumn("Destination", values: Destination.allCases)
             }
 
-            var rows: some RuleRows {
+            var rows: RuleRows {
                 RuleRow.otherwise(0)
                 RuleRow(valuesMatching: .value(true), .any, unresolvedBecause: "What is the priority fee?")
             }
@@ -125,9 +125,9 @@ struct RuleTableCombinationTests {
     @Test
     func verificationFailsWhenAllCombinationsAreInfeasible() async {
         struct Counts: RuleTable {
-            var columns: some RuleColumns { RuleColumn("Negative", values: [false, true]) }
+            var columns: RuleColumns { RuleColumn("Negative", values: [false, true]) }
 
-            var rows: some RuleRows {
+            var rows: RuleRows {
                 RuleRow(values: true, infeasibleBecause: "Negative inputs are not accepted.")
                 RuleRow(values: false, infeasibleBecause: "Processing of nonnegative inputs is suspended.")
             }

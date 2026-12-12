@@ -156,14 +156,14 @@ import TestDesign
 private struct ShippingFeeTable: RuleTable {
     typealias Fields = (Destination, Service, Bool, Bool)
 
-    var columns: some RuleColumns {
+    var columns: RuleColumns {
         RuleColumn("Destination", values: Destination.allCases)
         RuleColumn("Service", values: Service.allCases)
         RuleColumn("Member", values: [true, false])
         RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99)
     }
 
-    var rows: some RuleRows {
+    var rows: RuleRows {
         RuleRow(valuesMatching: .value(.domestic), .value(.standard), .value(true), .any, action: 0)
         RuleRow(values: .domestic, .standard, false, true, action: 0)
         RuleRow(values: .domestic, .standard, false, false, action: 5)
@@ -196,7 +196,7 @@ For an optional column, use `nil` with `values:` or `.value(nil)` with `valuesMa
 
 `Fields` defaults to the input type of `perform`. Declare it explicitly when a column maps a value to a different input type. Here the last column maps `true` and `false` to representative `Decimal` amounts of $30 and $29.99. Its type in `Fields` stays `Bool` even when a row uses `.any`.
 
-The row builder accepts individual rules, collections of rules, and `for` loops in declaration order. To group the domestic shipping rules in a separate property, declare `@RuleTableRowBuilder<Self> var domesticRows: some RuleRows` on the table. Include `domesticRows` on its own line in `rows` alongside the international shipping rules.
+The row builder accepts individual rules, collections of rules, and `for` loops in declaration order. To group the domestic shipping rules in a separate property, declare `@RuleTableRowBuilder<Self> var domesticRows: RuleRows` on the table. Include `domesticRows` on its own line in `rows` alongside the international shipping rules.
 
 Verification checks coverage and overlaps before creating any orders. It then calls `perform` and `expect` for each of the 16 cases. Here `expect` compares an order's fee with the amount in its row. A failed comparison or thrown error reports the case at the macro invocation and verification continues with the next case.
 
@@ -233,12 +233,12 @@ A two-column table passes one tuple to `perform`. Here `>=` checks whether the a
 
 ```swift
 private struct BookingTable: RuleTable {
-    var columns: some RuleColumns {
+    var columns: RuleColumns {
         RuleColumn("Available seats", values: [1, 2])
         RuleColumn("Requested seats", values: [1, 2])
     }
 
-    var rows: some RuleRows {
+    var rows: RuleRows {
         RuleRow(values: 1, 2, action: false)
         RuleRow.otherwise(true)
     }
@@ -261,11 +261,11 @@ Suppose a square's side length is specified to the nearest centimeter. Implement
 
 ```swift
 private struct SideLengthTable: RuleTable {
-    var columns: some RuleColumns {
+    var columns: RuleColumns {
         RuleColumn("Area in square meters", values: [2.0, 9.0])
     }
 
-    var rows: some RuleRows {
+    var rows: RuleRows {
         RuleRow(values: 2.0, action: 1.41)
         RuleRow(values: 9.0, action: 3.00)
     }
@@ -301,11 +301,11 @@ private actor BookCatalog {
 private struct CatalogSearchTable: RuleTable {
     let catalog = BookCatalog()
 
-    var columns: some RuleColumns {
+    var columns: RuleColumns {
         RuleColumn("Title prefix", values: ["Swift", "SQL", "Rust"])
     }
 
-    var rows: some RuleRows {
+    var rows: RuleRows {
         RuleRow(values: "Swift", action: 2)
         RuleRow(values: "SQL", action: 1)
         RuleRow.otherwise(0)

@@ -20,13 +20,13 @@ private struct ToggleTable: TransitionTable {
     let initialStateID = State.off
     let values = StateValues(\.enabled, \.count)
 
-    var states: some StateRows {
+    var states: StateRows {
         TransitionState(id: .off, values: false, 0)
         TransitionState(id: .on, valuesMatching: .value(true), .any)
         TransitionState(id: .any, values: false, 1)
     }
 
-    var events: some EventColumns {
+    var events: EventColumns {
         TransitionEvent(id: .toggle, from: State.any, to: .on)
         TransitionEvent(id: .reset, from: RuleMatch.any, to: .off)
     }
@@ -40,24 +40,24 @@ private struct ToggleTable: TransitionTable {
         }
     }
 
-    @TransitionRowBuilder<States.Element>
-    var wrongValueType: some StateRows {
+    @TransitionRowBuilder<StateRow>
+    var wrongValueType: StateRows {
         TransitionState(id: .off, values: false, "zero") // expected-error {{cannot convert value of type 'String' to expected argument type 'Int'}}
     }
 
-    @TransitionRowBuilder<States.Element>
-    var missingValue: some StateRows {
+    @TransitionRowBuilder<StateRow>
+    var missingValue: StateRows {
         TransitionState(id: .off, values: false) // expected-error {{missing argument for parameter #2 in call}}
     }
 
-    @TransitionRowBuilder<States.Element>
-    var extraValue: some StateRows {
+    @TransitionRowBuilder<StateRow>
+    var extraValue: StateRows {
         TransitionState(id: .off, values: false, 0, true) // expected-error {{extra argument in call}}
     }
 
-    @TransitionRowBuilder<Events.Element>
-    var unknownEvent: some EventColumns {
-        TransitionEvent(id: .absent, from: .off, to: .on) // expected-error {{type 'Event' has no member 'absent'}}
+    @TransitionRowBuilder<EventColumns.Element>
+    var unknownEvent: EventColumns {
+        TransitionEvent(id: .absent, from: .off, to: .on) // expected-error {{type 'ToggleTable.EventID' (aka 'Event') has no member 'absent'}}
     }
 }
 
@@ -75,11 +75,10 @@ private func checkSendableTransitionDeclarations() {
     requireSendable(TransitionEvent(id: Event.reset, from: RuleMatch.any, to: State.off))
 }
 
-private struct DomainWithoutInitialSubject: TransitionTableDomain {
-    typealias EventID = Event
-
-    let initialStateID = State.off
-    let values = ToggleTable().values
+private func checkTransitionTypes<Table: TransitionTable>(_ table: Table) {
+    let _: TransitionStateValues<Table.StateID, Table.Subject, Table.StateRow> = table.values
+    let _: Table.StateID = table.initialStateID
+    _ = table.values.observing(table.states) // expected-error {{'observing' is inaccessible due to 'internal' protection level}}
 }
 
 // expected-note@+1 {{add stubs for conformance}}
@@ -89,8 +88,8 @@ private struct MissingEventHandler: TransitionTable { // expected-error {{type '
 
     let initialStateID = State.off
     let values = ToggleTable().values
-    var states: some StateRows { ToggleTable().states }
-    var events: some EventColumns { ToggleTable().events }
+    var states: StateRows { ToggleTable().states }
+    var events: EventColumns { ToggleTable().events }
 
     var initialSubject: Toggle { Toggle() }
 }

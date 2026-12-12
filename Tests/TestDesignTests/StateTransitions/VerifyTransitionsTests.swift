@@ -42,12 +42,12 @@ struct VerifyTransitionsTests {
             try await check(actual, source, event)
         }
 
-        var states: some StateRows {
+        var states: StateRows {
             TransitionState(id: .viewing, valuesMatching: .value(false), .any)
             TransitionState(id: .editing, valuesMatching: .value(true), .any)
         }
 
-        var events: some EventColumns {
+        var events: EventColumns {
             TransitionEvent(id: .edit, from: .viewing, to: .editing)
             additionalEvents
         }
@@ -189,11 +189,11 @@ struct VerifyTransitionsTests {
             return true
         }
 
-        var states: some StateRows {
+        var states: StateRows {
             for stage in Stage.allCases { TransitionState(id: stage, values: stage) }
         }
 
-        var events: some EventColumns {
+        var events: EventColumns {
             TransitionEvent(id: .advance, from: .queued, to: .running)
             TransitionEvent(id: .advance, from: .running, to: .finished)
         }
@@ -367,12 +367,12 @@ struct VerifyTransitionsTests {
             let initialStateID = Mode.viewing
             let values = StateValues(\.editing)
 
-            var states: some StateRows {
+            var states: StateRows {
                 TransitionState(id: .viewing, values: false)
                 TransitionState(id: .editing, values: true)
             }
 
-            var events: some EventColumns {
+            var events: EventColumns {
                 TransitionEvent(id: .edit, from: .viewing, to: .editing)
             }
 

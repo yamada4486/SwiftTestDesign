@@ -27,12 +27,12 @@ struct TransitionTableTests {
         var turnOffEvent: EventID?
         var record: (Power, EventID) -> Void = { _, _ in }
 
-        var states: some StateRows {
+        var states: StateRows {
             TransitionState(id: .off, values: false)
             TransitionState(id: .on, values: true)
         }
 
-        var events: some EventColumns { rules }
+        var events: EventColumns { rules }
 
         var initialSubject: Bool { initialStateID == .on }
 
@@ -69,11 +69,11 @@ struct TransitionTableTests {
             let initialStateID = Phase.finished
             let values = StateValues(\.self)
 
-            var states: some StateRows {
+            var states: StateRows {
                 for phase in Phase.allCases { TransitionState(id: phase, values: phase) }
             }
 
-            var events: some EventColumns {
+            var events: EventColumns {
                 TransitionEvent(id: .prepare, from: Phase.any, to: .ready)
                 TransitionEvent(id: .reset, from: RuleMatch.any, to: .any)
             }
@@ -112,8 +112,8 @@ struct TransitionTableTests {
             let initialStateID = Idle.idle
             let values = StateValues(\.self)
 
-            var states: some StateRows { TransitionState(id: .idle, values: .idle) }
-            var events: some EventColumns {}
+            var states: StateRows { TransitionState(id: .idle, values: .idle) }
+            var events: EventColumns {}
 
             var sent: [Signal] = []
 
@@ -146,12 +146,12 @@ struct TransitionTableTests {
             let restoreOrder: () -> Void
             let record: (SwitchPosition, SwitchPosition) -> Void
 
-            var states: some StateRows {
+            var states: StateRows {
                 TransitionState(id: .off, values: .off)
                 TransitionState(id: .on, values: .on)
             }
 
-            var events: some EventColumns {
+            var events: EventColumns {
                 TransitionEvent(id: .on, from: .any, to: .on)
                 TransitionEvent(id: .off, from: .any, to: .off)
             }
@@ -252,8 +252,8 @@ struct TransitionTableTests {
             let initialStateID = Identifier(value: .nan)
             let values = StateValues(\.self)
             var initialSubject: Bool { false }
-            var states: some StateRows { TransitionState(id: initialStateID, values: false) }
-            var events: some EventColumns {}
+            var states: StateRows { TransitionState(id: initialStateID, values: false) }
+            var events: EventColumns {}
             func perform(_ subject: inout Bool, _ event: Signal) {}
         }
 

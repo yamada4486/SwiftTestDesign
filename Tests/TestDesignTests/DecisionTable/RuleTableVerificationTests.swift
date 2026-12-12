@@ -21,12 +21,12 @@ struct RuleTableVerificationTests {
         struct ShippingFees: RuleTable {
             typealias Fields = (Bool, Bool)
 
-            var columns: some RuleColumns {
+            var columns: RuleColumns {
                 RuleColumn("Member", values: [true, false])
                 RuleColumn("Meets threshold", yes: 30, no: 29)
             }
 
-            var rows: some RuleRows {
+            var rows: RuleRows {
                 RuleRow(values: true, true, action: 1)
                 RuleRow(values: false, false, action: 4)
                 RuleRow.otherwise(0)
@@ -48,11 +48,11 @@ struct RuleTableVerificationTests {
     @Test
     func comparesTheProjectedAsyncResultAfterAnOperationThrows() async throws {
         struct Lengths: RuleTable {
-            var columns: some RuleColumns {
+            var columns: RuleColumns {
                 RuleColumn("Length", values: [1, 2, 3])
             }
 
-            var rows: some RuleRows { RuleRow.otherwise(3) }
+            var rows: RuleRows { RuleRow.otherwise(3) }
 
             func perform(_ length: Int) async throws -> Int {
                 await Task.yield()
@@ -70,12 +70,12 @@ struct RuleTableVerificationTests {
     @Test
     func reportsEveryCaseWithItsRuleInputsAndOutcomeAfterAMismatchOrThrow() async throws {
         struct Counts: RuleTable {
-            var columns: some RuleColumns {
+            var columns: RuleColumns {
                 RuleColumn("Count", values: [1, 2, 3]) { $0 * 10 }
                 RuleColumn("Active", values: [true])
             }
 
-            var rows: some RuleRows {
+            var rows: RuleRows {
                 RuleRow(values: 3, true, action: 30)
                 RuleRow.otherwise(0)
             }

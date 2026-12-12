@@ -59,7 +59,7 @@ private struct SheetTable: TransitionTable {
 
     let values = StateValues(\.isSearching, \.selectedDetent, \.detents)
 
-    var states: some StateRows {
+    var states: StateRows {
         let resizableDetents: Set<Detent> = [.medium, .large]
         TransitionState(id: .searching, valuesMatching: .value(true), .any, .value(resizableDetents))
         TransitionState(id: .viewDetentMedium, values: false, .medium, resizableDetents)
@@ -67,7 +67,7 @@ private struct SheetTable: TransitionTable {
         TransitionState(id: .editLarge, values: false, .large, [.large])
     }
 
-    var events: some EventColumns {
+    var events: EventColumns {
         for source in [SheetStateID.viewDetentMedium, .viewDetentLarge] {
             TransitionEvent(id: .search, from: source, to: .searching)
             TransitionEvent(id: .edit, from: source, to: .editLarge)

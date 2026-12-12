@@ -16,8 +16,8 @@ struct DecisionMatrix<Table: RuleTable> {
     private let rules: [RuleTableRow<Table>]
 
     init(_ table: Table) {
-        columns = table.columns.ruleColumns
-        rules = Array(table.rows)
+        columns = table.columns
+        rules = table.rows
     }
 
     func validate() throws {

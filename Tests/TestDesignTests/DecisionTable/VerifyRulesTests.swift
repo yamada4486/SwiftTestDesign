@@ -47,12 +47,12 @@ struct VerifyRulesTests {
         let rules: [RuleRow<Result, Bool, Int>]
         let evaluate: (String, Int) -> Result
 
-        var columns: some RuleColumns {
+        var columns: RuleColumns {
             text
             limit
         }
 
-        var rows: some RuleRows { rules }
+        var rows: RuleRows { rules }
 
         func perform(_ input: (String, Int)) -> Result {
             evaluate(input.0, input.1)
@@ -64,9 +64,9 @@ struct VerifyRulesTests {
         struct Books: RuleTable {
             typealias Fields = Bool
 
-            var columns: some RuleColumns { RuleColumn("Books", yes: 2, no: 0) }
+            var columns: RuleColumns { RuleColumn("Books", yes: 2, no: 0) }
 
-            var rows: some RuleRows {
+            var rows: RuleRows {
                 RuleRow(values: true, action: true)
                 RuleRow(values: true, action: false)
                 RuleRow.otherwise(false)
@@ -92,8 +92,8 @@ struct VerifyRulesTests {
         final class Counts: RuleTable {
             var calls: [String] = []
 
-            var columns: some RuleColumns { RuleColumn("Count", values: [1, 2]) }
-            var rows: some RuleRows { RuleRow.otherwise(Expected(minimum: 1)) }
+            var columns: RuleColumns { RuleColumn("Count", values: [1, 2]) }
+            var rows: RuleRows { RuleRow.otherwise(Expected(minimum: 1)) }
 
             func perform(_ count: Int) -> Int {
                 calls.append("perform \(count)")
@@ -117,8 +117,8 @@ struct VerifyRulesTests {
         @MainActor final class Counts: RuleTable {
             var compared: [Int] = []
 
-            nonisolated var columns: some RuleColumns { RuleColumn("Count", values: [1, 2]) }
-            nonisolated var rows: some RuleRows {
+            nonisolated var columns: RuleColumns { RuleColumn("Count", values: [1, 2]) }
+            nonisolated var rows: RuleRows {
                 RuleRow(values: 1, action: 2)
                 RuleRow.otherwise(4)
             }
@@ -146,8 +146,8 @@ struct VerifyRulesTests {
         final class Books: RuleTable {
             var calls: [String] = []
 
-            var columns: some RuleColumns { RuleColumn("Books", values: [1, 2, 3]) }
-            var rows: some RuleRows { RuleRow.otherwise(3) }
+            var columns: RuleColumns { RuleColumn("Books", values: [1, 2, 3]) }
+            var rows: RuleRows { RuleRow.otherwise(3) }
 
             func perform(_ count: Int) async throws -> Int {
                 await Task.yield()

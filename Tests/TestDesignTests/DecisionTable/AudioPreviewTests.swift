@@ -16,11 +16,11 @@ struct AudioPreviewTests {
 }
 
 private struct PreviewLengthTable: RuleTable {
-    var columns: some RuleColumns {
+    var columns: RuleColumns {
         RuleColumn("Track length in seconds", values: [29, 30, 31])
     }
 
-    var rows: some RuleRows {
+    var rows: RuleRows {
         RuleRow(values: 29, action: 29)
         RuleRow(values: 30, action: 30)
         RuleRow(values: 31, action: 30)

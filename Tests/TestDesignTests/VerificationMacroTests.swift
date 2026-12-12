@@ -85,12 +85,12 @@ private struct SwitchTable: TransitionTable {
     let values = StateValues(\.self)
     var press: nonisolated(nonsending) (inout Bool) async -> Void = { $0 = true }
 
-    var states: some StateRows {
+    var states: StateRows {
         TransitionState(id: .off, values: false)
         TransitionState(id: .on, values: true)
     }
 
-    var events: some EventColumns {
+    var events: EventColumns {
         TransitionEvent(id: .press, from: .off, to: .on)
     }
 
@@ -106,11 +106,11 @@ private extension TransitionTable where Self == SwitchTable {
 }
 
 private struct MemberShippingTable: RuleTable {
-    var columns: some RuleColumns {
+    var columns: RuleColumns {
         RuleColumn("Member", values: [true, false])
     }
 
-    var rows: some RuleRows {
+    var rows: RuleRows {
         RuleRow(values: true, action: 0)
         RuleRow.otherwise(5)
     }
@@ -125,11 +125,11 @@ private extension RuleTable where Self == MemberShippingTable {
 private final class QuantityTable: RuleTable {
     var calls: [Int] = []
 
-    var columns: some RuleColumns {
+    var columns: RuleColumns {
         RuleColumn("Quantity", values: [1, 2, 3])
     }
 
-    var rows: some RuleRows { RuleRow.otherwise(2) }
+    var rows: RuleRows { RuleRow.otherwise(2) }
 
     func perform(_ quantity: Int) -> Int {
         calls.append(quantity)
@@ -140,11 +140,11 @@ private final class QuantityTable: RuleTable {
 private struct AsyncQuantityTable: RuleTable {
     let record: @MainActor (Int) -> Void
 
-    var columns: some RuleColumns {
+    var columns: RuleColumns {
         RuleColumn("Quantity", values: [1, 2])
     }
 
-    var rows: some RuleRows { RuleRow.otherwise(true) }
+    var rows: RuleRows { RuleRow.otherwise(true) }
 
     @MainActor
     func perform(_ quantity: Int) async -> Bool {

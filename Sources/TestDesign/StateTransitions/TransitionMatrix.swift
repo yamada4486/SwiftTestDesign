@@ -15,10 +15,10 @@ struct TransitionMatrix<Table: TransitionTable> {
     private let rules: [TransitionEvent<EventID, StateID>]
 
     init(_ table: Table) {
-        states = table.values.observing(Array(table.states))
+        states = table.values.observing(table.states)
         initialStateID = table.initialStateID
         events = Array(EventID.allCases)
-        rules = Array(table.events)
+        rules = table.events
     }
 
     private func validatedRuleIndices() throws -> [StateID: [EventID: Int]] {

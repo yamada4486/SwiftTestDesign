@@ -135,14 +135,14 @@ private struct ShippingFeeTable: RuleTable {
 
     let policy: ShippingPolicy
 
-    var columns: some RuleColumns {
+    var columns: RuleColumns {
         RuleColumn("Destination", values: Destination.allCases)
         RuleColumn("Service", values: Service.allCases)
         RuleColumn("Member", values: [true, false])
         RuleColumn("Subtotal of at least $30", yes: 30 as Decimal, no: 29.99)
     }
 
-    var rows: some RuleRows {
+    var rows: RuleRows {
         RuleRow(valuesMatching: .value(.domestic), .value(.standard), .value(true), .any, action: 0)
         RuleRow(values: .domestic, .standard, false, true, action: 0)
         RuleRow(values: .domestic, .standard, false, false, action: 5)

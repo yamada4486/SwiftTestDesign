@@ -3,34 +3,26 @@
 //  SwiftTestDesign
 //
 
-/// A declaration of the values a transition table observes on its subject.
-public protocol TransitionStateValueContent {
-    /// The identifiers for observable states, in verification order.
-    associatedtype StateID: CaseIterable & Hashable
+/// The ordered key paths a transition table uses to read values for every state row.
+///
+/// The key paths determine the types and order of the entries in ``TransitionState``.
+public struct TransitionStateValues<StateID: CaseIterable & Hashable, Subject, StateRow> {
+    let observing: ([StateRow]) -> TransitionStateObservations<StateID, Subject>
 
-    /// The subject from which the table reads the observed values.
-    associatedtype Subject
-
-    /// A state identifier and the expected values in declaration order.
-    associatedtype StateRow
-
-    /// Binds the table's state rows to the observations used during verification.
-    func observing(_ rows: [StateRow]) -> TransitionStateObservations<StateID, Subject>
+    /// Observes one or more distinct key paths on the subject.
+    public init<First: Equatable, each Rest: Equatable>(
+        _ first: KeyPath<Subject, First>, _ rest: repeat KeyPath<Subject, each Rest>
+    ) where StateRow == TransitionState<StateID, First, repeat each Rest> {
+        let paths = StateKeyPaths<StateID, Subject, First, repeat each Rest>(first: first, rest: (repeat each rest))
+        observing = paths.observing
+    }
 }
 
-/// The ordered key paths a transition table uses to read values for every state row.
-public struct TransitionStateValues<StateID: CaseIterable & Hashable, Subject, First: Equatable, each Rest: Equatable>: TransitionStateValueContent {
-    private let first: KeyPath<Subject, First>
-    private let rest: (repeat KeyPath<Subject, each Rest>)
+private struct StateKeyPaths<StateID: CaseIterable & Hashable, Subject, First: Equatable, each Rest: Equatable> {
+    let first: KeyPath<Subject, First>
+    let rest: (repeat KeyPath<Subject, each Rest>)
 
-    /// Observes one or more distinct key paths. Each value type fixes the corresponding state row entry type.
-    public init(_ first: KeyPath<Subject, First>, _ rest: repeat KeyPath<Subject, each Rest>) {
-        self.first = first
-        self.rest = (repeat each rest)
-    }
-
-    /// Associates each state's expected values with the corresponding observations.
-    public func observing(
+    func observing(
         _ rows: [TransitionState<StateID, First, repeat each Rest>]
     ) -> TransitionStateObservations<StateID, Subject> {
         let cases = Array(StateID.allCases)
@@ -81,7 +73,7 @@ public struct TransitionStateValues<StateID: CaseIterable & Hashable, Subject, F
 
 /// The checks produced by binding a transition table's state rows to its observed values.
 /// The table uses them during validation and verification.
-public struct TransitionStateObservations<StateID: Hashable, Subject> {
+struct TransitionStateObservations<StateID: Hashable, Subject> {
     let stateIDs: [StateID]
     fileprivate let differencesByID: [StateID: (Subject) -> [String]]
     let validate: (Set<StateID>) throws -> Void
